@@ -1,0 +1,39 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36603.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RazorClassLibrary1", "RazorClassLibrary1\RazorClassLibrary1.csproj", "{2FE0DF42-F82F-4DA5-A8EE-3F7853B3CDC9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyHotelsBlazor", "MyHotelsBlazor\MyHotelsBlazor.csproj", "{FF3F0F5A-D922-4A2B-87BE-C9CC7BC2B6EC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyHotelsMaui", "MyHotelsMaui\MyHotelsMaui.csproj", "{220FF700-CC4D-4528-B267-B80FA2D59944}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{2FE0DF42-F82F-4DA5-A8EE-3F7853B3CDC9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2FE0DF42-F82F-4DA5-A8EE-3F7853B3CDC9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2FE0DF42-F82F-4DA5-A8EE-3F7853B3CDC9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2FE0DF42-F82F-4DA5-A8EE-3F7853B3CDC9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FF3F0F5A-D922-4A2B-87BE-C9CC7BC2B6EC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FF3F0F5A-D922-4A2B-87BE-C9CC7BC2B6EC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FF3F0F5A-D922-4A2B-87BE-C9CC7BC2B6EC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FF3F0F5A-D922-4A2B-87BE-C9CC7BC2B6EC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{220FF700-CC4D-4528-B267-B80FA2D59944}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{220FF700-CC4D-4528-B267-B80FA2D59944}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{220FF700-CC4D-4528-B267-B80FA2D59944}.Debug|Any CPU.Deploy.0 = Debug|Any CPU
+		{220FF700-CC4D-4528-B267-B80FA2D59944}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{220FF700-CC4D-4528-B267-B80FA2D59944}.Release|Any CPU.Build.0 = Release|Any CPU
+		{220FF700-CC4D-4528-B267-B80FA2D59944}.Release|Any CPU.Deploy.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {585C84CA-94E6-4C0C-A34E-F15EF74F14DA}
+	EndGlobalSection
+EndGlobal
