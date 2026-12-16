@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using RCLAPI;
 
 namespace MyHotelsMaui
 {
@@ -16,9 +17,18 @@ namespace MyHotelsMaui
 
             builder.Services.AddMauiBlazorWebView();
 
+            // HttpClient para a API do MyHotels: o endereço vem do AppConfig (RCLAPI)
+            builder.Services.AddHttpClient(AppConfig.ApiClientName, client =>
+            {
+                client.BaseAddress = new Uri(AppConfig.ApiUrl);
+                client.DefaultRequestHeaders.Add(AppConfig.DevTunnelHeader, "true");
+            });
+            builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>()
+                .CreateClient(AppConfig.ApiClientName));
+
 #if DEBUG
-    		builder.Services.AddBlazorWebViewDeveloperTools();
-    		builder.Logging.AddDebug();
+            builder.Services.AddBlazorWebViewDeveloperTools();
+            builder.Logging.AddDebug();
 #endif
 
             return builder.Build();
