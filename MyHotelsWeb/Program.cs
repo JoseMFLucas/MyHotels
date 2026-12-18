@@ -2,7 +2,7 @@ using MyHotelsWeb.Components;
 using RCLAPI;
 using RCLAPI.Servicos;
 using RCLComum.Servicos;
-var teste;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Serviços: o que o contentor sabe criar
