@@ -1,0 +1,109 @@
+@page "/"
+@* A Home do MyHotels, com os frisos que o enunciado pede (ponto 7):
+   1.º friso: os hotéis e aparthotéis (o primeiro é "Todos");
+   2.º friso: os alojamentos do hotel escolhido no 1.º;
+   no fim: um alojamento "Em destaque", escolhido ao acaso.
+   Está na RCLAlojamentos, por isso é a MESMA página na Web e no MAUI.
+   Só a página pede dados (pelas interfaces); os componentes só recebem e desenham. *@
+@inject IEstabelecimentosApi HoteisApi
+@inject IAlojamentosApi AlojamentosApi
+
+<PageTitle>MyHotels</PageTitle>
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-3" role="alert">
+        <span class="flex-grow-1">@erro</span>
+        <button class="btn btn-outline-danger" @onclick="CarregarAsync">Tentar outra vez</button>
+    </div>
+}
+else if (hoteis is null || todos is null)
+{
+    <Carregando Texto="A abrir o MyHotels..." />
+}
+else
+{
+    <Carrossel Itens="hoteis" Titulo="Os nossos hotéis">
+        <ItemTemplate Context="hotel">
+            <CartaoHotel Hotel="hotel" Selecionado="hotel.Id == hotelEscolhido.Id" AoEscolher="Escolher" />
+        </ItemTemplate>
+    </Carrossel>
+
+    <Carrossel Itens="alojamentos" MostrarIndicadores="true" Titulo="@tituloAlojamentos">
+        <ItemTemplate Context="alojamento">
+            <CartaoAlojamento Alojamento="alojamento" />
+        </ItemTemplate>
+        <Vazio>
+            <p>Este hotel ainda não tem alojamentos. Escolhe outro.</p>
+        </Vazio>
+    </Carrossel>
+
+    @if (hotelEscolhido.Id != 0)
+    {
+        <p class="text-end"><a href="alojamentos/@hotelEscolhido.Id">Ver todos os alojamentos deste hotel ›</a></p>
+    }
+
+    @if (destaque is not null)
+    {
+        <Destaque Alojamento="destaque" />
+    }
+}
+
+@code {
+    private List<EstabelecimentoDto>? hoteis;
+    private List<AlojamentoDto>? todos;           // todos os alojamentos (para o "Todos" e o destaque)
+    private List<AlojamentoDto> alojamentos = []; // os que se veem no 2.º friso
+    private EstabelecimentoDto hotelEscolhido = Todos;
+    private AlojamentoDto? destaque;
+    private string? erro;
+
+    // O cartão "Todos" (id 0): não existe na base de dados, é só para o friso.
+    private static readonly EstabelecimentoDto Todos = new() { Id = 0, Nome = "Todos" };
+
+    private string tituloAlojamentos =>
+        hotelEscolhido.Id == 0 ? "Todos os alojamentos" : $"Alojamentos do {hotelEscolhido.Nome}";
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        erro = null;
+        hoteis = null;
+        todos = null;
+
+        // Os dois pedidos ao mesmo tempo: arrancam os dois, e só depois se espera pelos dois.
+        var pedidoHoteis = HoteisApi.ObterTodosAsync();
+        var pedidoAlojamentos = AlojamentosApi.ObterTodosAsync();
+        await Task.WhenAll(pedidoHoteis, pedidoAlojamentos);
+
+        var rHoteis = pedidoHoteis.Result;
+        var rAlojamentos = pedidoAlojamentos.Result;
+
+        if (!rHoteis.Sucesso || !rAlojamentos.Sucesso)
+        {
+            // A mensagem já vem em português, do catálogo MensagensErro.
+            erro = rHoteis.Sucesso ? rAlojamentos.Mensagem : rHoteis.Mensagem;
+            return;
+        }
+
+        // "Todos" primeiro, depois os hotéis.
+        hoteis = [Todos, .. rHoteis.Dados!];
+        todos = rAlojamentos.Dados!;
+        alojamentos = todos;
+        hotelEscolhido = Todos;
+
+        // O destaque: um alojamento disponível, escolhido ao acaso (Random.Shared.Next).
+        var disponiveis = todos.Where(a => a.Disponivel).ToList();
+        destaque = disponiveis.Count == 0 ? null : disponiveis[Random.Shared.Next(disponiveis.Count)];
+    }
+
+    // Clicaram num hotel do 1.º friso: o 2.º friso passa a mostrar só os alojamentos dele.
+    // Filtra-se a lista que já temos (LINQ), sem outro pedido à API.
+    private void Escolher(EstabelecimentoDto hotel)
+    {
+        hotelEscolhido = hotel;
+        alojamentos = hotel.Id == 0
+            ? todos!
+            : todos!.Where(a => a.Estabelecimento.Id == hotel.Id).ToList();
+    }
+}

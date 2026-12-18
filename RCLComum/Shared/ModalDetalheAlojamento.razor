@@ -1,0 +1,36 @@
+@* O detalhe rápido de um alojamento, num modal (o botão ⓘ de cada cartão).
+   Para ver tudo, há a página alojamento/{id} (ligação no fim). *@
+@* Com uma secção com nome (Rodape), o conteúdo principal também tem de ter nome: ChildContent.
+   Nada pode ficar solto entre as duas, nem um comentário. *@
+<Modal Titulo="@Alojamento.Nome" Aberto="Aberto" AoFechar="AoFechar">
+    <ChildContent>
+        <div class="detalhe">
+            <div class="detalhe-imagem">
+                <ImagemProduto Imagem="Alojamento.Imagem" Alt="@Alojamento.Nome" />
+            </div>
+            <div>
+                <p>@Alojamento.Descricao</p>
+                <p><Preco Valor="Alojamento.PrecoNoite" Unidade="noite" /></p>
+                <dl class="detalhe-dados">
+                    <dt>Hotel</dt>
+                    <dd>@Alojamento.Estabelecimento.Nome</dd>
+                    <dt>Categoria</dt>
+                    <dd>@Alojamento.Categoria.Nome</dd>
+                    <dt>Lotação</dt>
+                    <dd>até @Alojamento.LotacaoMax @(Alojamento.LotacaoMax == 1 ? "pessoa" : "pessoas")</dd>
+                    <dt>Disponíveis</dt>
+                    <dd>@(Alojamento.Disponivel ? Alojamento.Quantidade.ToString() : "Esgotado")</dd>
+                </dl>
+            </div>
+        </div>
+    </ChildContent>
+    <Rodape>
+        <a class="btn btn-outline-secondary" href="alojamento/@Alojamento.Id">Ver a página do alojamento</a>
+    </Rodape>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public AlojamentoDto Alojamento { get; set; } = default!;
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback AoFechar { get; set; }
+}

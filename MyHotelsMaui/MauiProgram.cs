@@ -1,5 +1,7 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using RCLAPI;
+using RCLAPI.Servicos;
+using RCLComum.Servicos;
 
 namespace MyHotelsMaui
 {
@@ -22,9 +24,12 @@ namespace MyHotelsMaui
             {
                 client.BaseAddress = new Uri(AppConfig.ApiUrl);
                 client.DefaultRequestHeaders.Add(AppConfig.DevTunnelHeader, "true");
+                client.Timeout = TimeSpan.FromSeconds(15);
             });
-            builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>()
-                .CreateClient(AppConfig.ApiClientName));
+
+            // Os mesmos serviços da Web: hotéis, alojamentos, categorias (falsos ou a sério) e notificações.
+            builder.Services.AddServicosMyHotels();
+            builder.Services.AddScoped<INotificacoes, ServicoNotificacoes>();
 
 #if DEBUG
             builder.Services.AddBlazorWebViewDeveloperTools();

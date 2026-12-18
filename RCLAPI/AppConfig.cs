@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -11,6 +11,11 @@ public static class AppConfig
 {
     // false = localhost (Web e Windows). true = Dev Tunnel (também Android)
     public const bool UsarTunel = false;
+
+    // Ainda não há API? true = as páginas usam os dados inventados (Servicos/Falsos/DadosFalsos.cs).
+    // Quando a API estiver pronta: false, e as mesmas páginas passam a pedir os dados à API.
+    // (static readonly e não const: assim o compilador não avisa "código inalcançável" no RegistoServicos.)
+    public static readonly bool UsarDadosFalsos = true;
 
     // Porta https da API (mudar quando a API existir)
     public const string ApiUrlLocal = "https://localhost:7123/";

@@ -1,0 +1,10 @@
+@* As estrelas de um hotel: <Estrelas Numero="4" /> desenha ★★★★.
+   new string('★', 4) cria um texto com o caractere ★ repetido 4 vezes. *@
+@if (Numero > 0)
+{
+    <span class="estrelas" title="@Numero estrelas">@(new string('★', Numero))</span>
+}
+
+@code {
+    [Parameter] public int Numero { get; set; }
+}
