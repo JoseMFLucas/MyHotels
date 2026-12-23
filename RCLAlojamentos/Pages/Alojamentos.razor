@@ -1,0 +1,103 @@
+@page "/alojamentos"
+@page "/alojamentos/{EstabelecimentoId:int}"
+@* Os alojamentos de um hotel (ou de todos), em grelha, com um filtro por categoria.
+   /alojamentos e /alojamentos/0 mostram todos. *@
+@inject IEstabelecimentosApi HoteisApi
+@inject IAlojamentosApi AlojamentosApi
+@inject ICategoriasApi CategoriasApi
+
+<PageTitle>@titulo · MyHotels</PageTitle>
+
+<Voltar />
+<h1>@titulo</h1>
+
+@if (hotel is not null)
+{
+    <p><Estrelas Numero="hotel.Estrelas" /> · @hotel.Tipo em @hotel.Cidade</p>
+    <p>@hotel.Descricao</p>
+}
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@erro</div>
+}
+else if (lista is null)
+{
+    <Carregando Texto="A carregar os alojamentos..." />
+}
+else
+{
+    @* O filtro por categoria: botões; o escolhido fica azul. 0 = todas. *@
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <button class="btn btn-sm @(categoriaId == 0 ? "btn-primary" : "btn-outline-primary")" @onclick="() => categoriaId = 0">Todas</button>
+        @foreach (var c in categorias)
+        {
+            <button class="btn btn-sm @(categoriaId == c.Id ? "btn-primary" : "btn-outline-primary")" @onclick="() => categoriaId = c.Id">@c.Nome</button>
+        }
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p>Não há alojamentos desta categoria aqui.</p>
+    }
+    else
+    {
+        <div class="grelha">
+            @foreach (var alojamento in Filtrados)
+            {
+                <CartaoAlojamento @key="alojamento.Id" Alojamento="alojamento" />
+            }
+        </div>
+    }
+}
+
+@code {
+    // Vem do endereço: /alojamentos/2 → 2. Sem número (/alojamentos) fica 0.
+    [Parameter] public int EstabelecimentoId { get; set; }
+
+    private EstabelecimentoDto? hotel;
+    private List<AlojamentoDto>? lista;
+    private List<CategoriaDto> categorias = [];
+    private int categoriaId;          // a categoria escolhida no filtro (0 = todas)
+    private string titulo = "Alojamentos";
+    private string? erro;
+
+    // A lista que se vê: a do hotel, filtrada pela categoria escolhida (LINQ).
+    private List<AlojamentoDto> Filtrados =>
+        lista!.Where(a => categoriaId == 0 || a.Categoria.Id == categoriaId).ToList();
+
+    // OnParametersSetAsync, e não OnInitializedAsync: ao passar de /alojamentos/1 para /alojamentos/2
+    // o Blazor reutiliza esta página e só muda o parâmetro. O OnParametersSetAsync corre sempre que muda.
+    protected override async Task OnParametersSetAsync()
+    {
+        lista = null;
+        hotel = null;
+        erro = null;
+        categoriaId = 0;
+
+        var rCategorias = await CategoriasApi.ObterTodasAsync();
+        categorias = rCategorias.Dados ?? [];
+
+        if (EstabelecimentoId == 0)
+        {
+            titulo = "Todos os alojamentos";
+            var r = await AlojamentosApi.ObterTodosAsync();
+            if (r.Sucesso) lista = r.Dados; else erro = r.Mensagem;
+            return;
+        }
+
+        var rHotel = await HoteisApi.ObterAsync(EstabelecimentoId);
+        if (!rHotel.Sucesso)
+        {
+            titulo = "Alojamentos";
+            erro = rHotel.Mensagem;
+            return;
+        }
+
+        hotel = rHotel.Dados!;
+        titulo = hotel.Nome;
+
+        var rAlojamentos = await HoteisApi.ObterAlojamentosAsync(EstabelecimentoId);
+        if (rAlojamentos.Sucesso) lista = rAlojamentos.Dados; else erro = rAlojamentos.Mensagem;
+    }
+}

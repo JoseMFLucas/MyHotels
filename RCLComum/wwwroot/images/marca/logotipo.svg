@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- O logótipo do MyHotels: um edifício dourado com janelas e uma estrela. -->
+  <rect x="14" y="16" width="36" height="42" rx="3" fill="#d4a72c"/>
+  <g fill="#1f3a5f">
+    <rect x="20" y="22" width="6" height="6" rx="1"/><rect x="29" y="22" width="6" height="6" rx="1"/><rect x="38" y="22" width="6" height="6" rx="1"/>
+    <rect x="20" y="32" width="6" height="6" rx="1"/><rect x="29" y="32" width="6" height="6" rx="1"/><rect x="38" y="32" width="6" height="6" rx="1"/>
+    <rect x="28" y="44" width="8" height="14" rx="1"/>
+  </g>
+  <path d="M32 2l3 6.5 7 .8-5.2 4.8 1.4 7L32 17.6 25.8 21l1.4-7L22 9.3l7-.8z" fill="#d4a72c"/>
+</svg>
