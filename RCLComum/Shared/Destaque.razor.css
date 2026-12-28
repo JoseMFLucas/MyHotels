@@ -1,0 +1,40 @@
+.destaque-titulo {
+    font-size: 1.4rem;
+    margin-bottom: 0.5rem;
+}
+
+.destaque-cartao {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    border: 3px solid var(--cor-marca);
+    background-color: #fff;
+}
+
+.destaque-imagem {
+    flex: 0 0 8rem;
+    height: 8rem;
+}
+
+.destaque-texto {
+    flex: 1;
+}
+
+.destaque-botoes {
+    display: flex;
+    gap: 0.25rem;
+}
+
+    .destaque-texto h3 {
+        font-size: 1.2rem;
+    }
+
+/* Telemóvel: em coluna. */
+@media (max-width: 640px) {
+    .destaque-cartao {
+        flex-direction: column;
+        text-align: center;
+    }
+}

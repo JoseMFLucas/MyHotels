@@ -1,0 +1,96 @@
+@page "/tipos"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+
+<PageTitle>Tipos de Alojamento — MyHotels</PageTitle>
+
+<h1>Tipos de Alojamento</h1>
+<p class="subtitulo">
+    A segunda forma de categorizar: Quarto Duplo, Suite, Apartamento T2...
+    É esta a lista que alimenta o 2.º friso da aplicação pública.
+</p>
+
+<div class="barra-acoes">
+    <a href="tipos/criar" class="botao botao-cheio">Novo tipo</a>
+</div>
+
+<table class="tabela">
+    <thead>
+        <tr>
+            <th>Nome</th>
+            <th>Descrição</th>
+            <th class="col-num">Capacidade</th>
+            <th class="col-num">Estrelas</th>
+            <th class="col-acoes">Ações</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var t in _tipos)
+        {
+            <tr>
+                <td><strong>@t.Nome</strong></td>
+                <td>@t.Descricao</td>
+                <td class="col-num">@t.Capacidade</td>
+                <td class="col-num">@t.Estrelas</td>
+                <td class="col-acoes">
+                    <a href="tipos/editar/@t.Id" class="botao botao-claro botao-pequeno">Editar</a>
+                    <button type="button" class="botao botao-perigo botao-pequeno"
+                            @onclick="() => PedeApagar(t)">Apagar</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<Confirmacao Visivel="_confirmar"
+             Titulo="Apagar tipo de alojamento"
+             Mensagem="@($"Apagar o tipo «{_aApagar?.Nome}»?")"
+             OnConfirma="ApagaAsync"
+             OnCancela="() => _confirmar = false" />
+
+@code {
+    private List<TipoAlojamento> _tipos = new();
+    private TipoAlojamento? _aApagar;
+    private bool _confirmar;
+
+    protected override async Task OnInitializedAsync() => await CarregaAsync();
+
+    private async Task CarregaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        _tipos = await contexto.TiposAlojamento.OrderBy(t => t.Nome).ToListAsync();
+    }
+
+    private void PedeApagar(TipoAlojamento tipo)
+    {
+        _aApagar = tipo;
+        _confirmar = true;
+    }
+
+    private async Task ApagaAsync()
+    {
+        _confirmar = false;
+
+        if (_aApagar is null)
+        {
+            return;
+        }
+
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        if (await contexto.Alojamentos.AnyAsync(a => a.TipoAlojamentoId == _aApagar.Id))
+        {
+            Mensagens.MostraErro($"O tipo «{_aApagar.Nome}» está a ser usado por alojamentos.");
+            _aApagar = null;
+            return;
+        }
+
+        contexto.TiposAlojamento.Remove(_aApagar);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso($"Tipo «{_aApagar.Nome}» apagado.");
+        _aApagar = null;
+        await CarregaAsync();
+    }
+}

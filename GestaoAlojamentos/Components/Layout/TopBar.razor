@@ -1,0 +1,32 @@
+@using Microsoft.AspNetCore.Identity
+@inject NavigationManager Navigation
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+
+@* Barra horizontal: nome da aplicação à esquerda, conta à direita. *@
+<header class="barra-topo">
+    <div class="barra-topo-marca">
+        <a href="/" class="marca">
+            <span class="marca-hot">MyHotels</span>
+            <span class="marca-sub">Gestão de Alojamentos</span>
+        </a>
+    </div>
+
+    <nav class="barra-topo-conta">
+        <AuthorizeView>
+            <Authorized>
+                <span class="utilizador">@context.User.Identity?.Name</span>
+                <a href="Account/Manage" class="botao botao-claro">Conta</a>
+                <form method="post" action="Account/Logout" style="display:inline">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="ReturnUrl" value="/" />
+                    <button type="submit" class="botao botao-claro">Sair</button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <a href="Account/Register" class="botao botao-claro">Registar</a>
+                <a href="Account/Login" class="botao botao-cheio">Login</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </nav>
+</header>

@@ -1,0 +1,17 @@
+@inject NavigationManager Navigation
+
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <div class="aviso aviso-erro" role="alert">
+                <h2>Página não encontrada</h2>
+                <p>O endereço <strong>@Navigation.Uri</strong> não existe nesta aplicação.</p>
+                <p><a href="/">Voltar à página inicial</a></p>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

@@ -1,0 +1,82 @@
+@page "/Account/Login"
+@using System.ComponentModel.DataAnnotations
+@inject NavigationManager Navigation
+@inject SignInManager<ApplicationUser> SignInManager
+
+<PageTitle>Login — MyHotels</PageTitle>
+
+<h1>Entrar</h1>
+<p class="subtitulo">Acesso reservado aos administradores e gestores da cadeia.</p>
+
+@if (!string.IsNullOrWhiteSpace(_mensagem))
+{
+    <div class="aviso aviso-erro"><p>@_mensagem</p></div>
+}
+
+@if (Registo == "1")
+{
+    <div class="aviso aviso-sucesso"><p>Conta criada. Já pode entrar quando um administrador lhe atribuir o perfil de Funcionário.</p></div>
+}
+
+@* O POST vai para /Account/Login, que é o endpoint mapeado no Program.cs.
+   É um formulário normal (method="post"), porque aqui ainda não há
+   interatividade estabelecida. *@
+<form method="post" action="Account/Login">
+    <AntiforgeryToken />
+    <input type="hidden" name="returnUrl" value="@_returnUrl" />
+
+    <div class="campo">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" class="entrada" required />
+    </div>
+
+    <div class="campo">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" class="entrada" required />
+    </div>
+
+    <div class="campo campo-caixa">
+        <input id="rememberMe" name="rememberMe" type="checkbox" value="true" />
+        <label for="rememberMe">Manter sessão iniciada</label>
+    </div>
+
+    <div class="barra-acoes">
+        <button type="submit" class="botao botao-cheio">Entrar</button>
+    </div>
+</form>
+
+<div class="aviso aviso-info">
+    <p>
+        <strong>Sessão de demonstração:</strong><br />
+        Administrador — admin&#64;myhotels.pt / Admin&#64;2026<br />
+        Funcionário — funcionario&#64;myhotels.pt / Gestor&#64;2026
+    </p>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "erro")]
+    private string? Erro { get; set; }
+
+    [SupplyParameterFromQuery(Name = "registo")]
+    private string? Registo { get; set; }
+
+    private string _returnUrl = "/";
+    private string? _mensagem;
+
+    protected override void OnParametersSet()
+    {
+        _returnUrl = string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl;
+
+        if (Erro == "1")
+        {
+            _mensagem = "Email ou password incorretos. Verifique os dados e tente de novo.";
+        }
+        else if (Erro == "2")
+        {
+            _mensagem = "Esta conta não tem acesso à gestão. Peça a um administrador o perfil de Funcionário.";
+        }
+    }
+}

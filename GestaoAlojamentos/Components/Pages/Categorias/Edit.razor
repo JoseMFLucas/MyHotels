@@ -1,0 +1,90 @@
+@page "/categorias/editar/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+@inject NavigationManager Navigation
+@inject IImagensService Imagens
+
+<PageTitle>Editar categoria — MyHotels</PageTitle>
+
+<h1>Editar categoria</h1>
+
+@if (_modelo is null)
+{
+    <div class="aviso aviso-info"><p>A carregar...</p></div>
+}
+else
+{
+    <EditForm Model="_modelo" OnValidSubmit="GravaAsync" FormName="editar-categoria">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="aviso aviso-erro" />
+
+        <div class="campo">
+            <label for="nome">Nome *</label>
+            <InputText id="nome" @bind-Value="_modelo.Nome" class="entrada" />
+            <ValidationMessage For="() => _modelo.Nome" />
+        </div>
+
+        <div class="campo">
+            <label for="descricao">Descrição</label>
+            <InputTextArea id="descricao" @bind-Value="_modelo.Descricao" class="entrada" rows="3" />
+        </div>
+
+        <div class="campo">
+            <label for="imagem">Ícone (imagem)</label>
+            <InputFile id="imagem" OnChange="EscolheImagem" class="entrada" accept="image/*" />
+            @if (!string.IsNullOrWhiteSpace(_modelo.ImagemUrl))
+            {
+                <img src="@_modelo.ImagemUrl" alt="Ícone da categoria" class="miniatura" />
+            }
+        </div>
+
+        <div class="barra-acoes">
+            <button type="submit" class="botao botao-cheio">Gravar</button>
+            <a href="categorias" class="botao botao-claro">Cancelar</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Categoria? _modelo;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        _modelo = await contexto.Categorias.FirstOrDefaultAsync(c => c.Id == Id);
+    }
+
+    private async Task EscolheImagem(InputFileChangeEventArgs e)
+    {
+        if (_modelo is not null && e.File is not null)
+        {
+            _modelo.ImagemUrl = await Imagens.GuardaImagemAsync(e.File);
+        }
+    }
+
+    private async Task GravaAsync()
+    {
+        if (_modelo is null)
+        {
+            return;
+        }
+
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        if (await contexto.Categorias.AnyAsync(c => c.Nome == _modelo.Nome && c.Id != _modelo.Id))
+        {
+            Mensagens.MostraErro($"Já existe outra categoria chamada «{_modelo.Nome}».");
+            return;
+        }
+
+        contexto.Categorias.Update(_modelo);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso($"Categoria «{_modelo.Nome}» atualizada.");
+        Navigation.NavigateTo("categorias");
+    }
+}

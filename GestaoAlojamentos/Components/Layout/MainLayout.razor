@@ -1,0 +1,16 @@
+@inherits LayoutComponentBase
+
+@* Estrutura da aplicação: barra horizontal em cima, menu vertical à esquerda,
+   conteúdo à direita. É o mesmo esquema em todos os devices. *@
+<div class="pagina">
+    <TopBar />
+
+    <div class="corpo">
+        <NavMenu />
+
+        <main class="conteudo">
+            <Mensagens />
+            @Body
+        </main>
+    </div>
+</div>

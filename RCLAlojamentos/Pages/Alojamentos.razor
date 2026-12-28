@@ -1,0 +1,105 @@
+@page "/alojamentos"
+@* Os alojamentos em grelha: de um hotel (/alojamentos?hotel=Hotel%20Baixa) ou de todos,
+   com filtros por categoria, por tipo (a subcategoria) e por preço. *@
+@inject IAlojamentosApi AlojamentosApi
+@inject ICategoriasApi CategoriasApi
+
+<PageTitle>@titulo · MyHotels</PageTitle>
+
+<Voltar />
+<h1>@titulo</h1>
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@erro</div>
+}
+else if (todos is null)
+{
+    <Carregando Texto="A carregar os alojamentos..." />
+}
+else
+{
+    @* Três caixas de filtro. 0 quer dizer "todos". *@
+    <div class="row g-2 mb-3">
+        <div class="col-sm-4">
+            <label class="form-label" for="categoria">Categoria</label>
+            <select id="categoria" class="form-select" @bind="categoriaId">
+                <option value="0">Todas</option>
+                @foreach (var c in categorias)
+                {
+                    <option value="@c.Id">@c.Nome</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-4">
+            <label class="form-label" for="tipo">Tipo de alojamento</label>
+            <select id="tipo" class="form-select" @bind="tipoId">
+                <option value="0">Todos</option>
+                @foreach (var t in tipos)
+                {
+                    <option value="@t.Id">@t.Nome</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-4">
+            <label class="form-label" for="preco">Preço por noite</label>
+            <select id="preco" class="form-select" @bind="precoMaximo">
+                <option value="0">Qualquer</option>
+                <option value="75">até 75 €</option>
+                <option value="100">até 100 €</option>
+                <option value="150">até 150 €</option>
+                <option value="200">até 200 €</option>
+            </select>
+        </div>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p>Não há alojamentos com estes filtros.</p>
+    }
+    else
+    {
+        <div class="grelha">
+            @foreach (var alojamento in Filtrados)
+            {
+                <CartaoAlojamento @key="alojamento.Id" Alojamento="alojamento" />
+            }
+        </div>
+    }
+}
+
+@code {
+    // Vem do endereço: ?hotel=Hotel%20Baixa → "Hotel Baixa". Sem ele, mostram-se todos.
+    [SupplyParameterFromQuery(Name = "hotel")] public string? Hotel { get; set; }
+
+    private List<AlojamentoDto>? todos;
+    private List<CategoriaDto> categorias = [];
+    private List<CategoriaDto> tipos = [];
+    private int categoriaId;
+    private int tipoId;
+    private int precoMaximo;
+    private string? erro;
+
+    private string titulo => string.IsNullOrEmpty(Hotel) ? "Todos os alojamentos" : Hotel;
+
+    // A lista que se vê: cada Where deixa passar tudo se o filtro dele não estiver escolhido.
+    private List<AlojamentoDto> Filtrados => todos!
+        .Where(a => string.IsNullOrEmpty(Hotel) || a.Hotel == Hotel)
+        .Where(a => categoriaId == 0 || a.CategoriaId == categoriaId)
+        .Where(a => tipoId == 0 || a.TipoAlojamentoId == tipoId)
+        .Where(a => precoMaximo == 0 || a.PrecoComDesconto <= precoMaximo)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Se uma destas listas falhar, a caixa de filtro fica só com "Todos": não é razão para parar a página.
+        categorias = (await CategoriasApi.ObterTodasAsync()).Dados ?? [];
+        tipos = (await CategoriasApi.ObterTiposAsync()).Dados ?? [];
+
+        var resultado = await AlojamentosApi.ObterTodosAsync();
+        if (resultado.Sucesso)
+            todos = resultado.Dados;
+        else
+            erro = resultado.Mensagem;
+    }
+}

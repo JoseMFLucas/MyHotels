@@ -1,0 +1,96 @@
+@page "/modos"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+
+<PageTitle>Modos de Disponibilização — MyHotels</PageTitle>
+
+<h1>Modos de Disponibilização</h1>
+<p class="subtitulo">
+    Como cada alojamento é posto à venda: só quarto, com pequeno-almoço,
+    meia pensão, reserva flexível... Cada modo pode trazer um desconto.
+</p>
+
+<div class="barra-acoes">
+    <a href="modos/criar" class="botao botao-cheio">Novo modo</a>
+</div>
+
+<table class="tabela">
+    <thead>
+        <tr>
+            <th>Nome</th>
+            <th>Descrição</th>
+            <th class="col-num">Desconto</th>
+            <th>Cancelamento gratuito</th>
+            <th class="col-acoes">Ações</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var m in _modos)
+        {
+            <tr>
+                <td><strong>@m.Nome</strong></td>
+                <td>@m.Descricao</td>
+                <td class="col-num">@m.Desconto.ToString("0.##") %</td>
+                <td>@(m.CancelamentoGratuito ? "Sim" : "Não")</td>
+                <td class="col-acoes">
+                    <a href="modos/editar/@m.Id" class="botao botao-claro botao-pequeno">Editar</a>
+                    <button type="button" class="botao botao-perigo botao-pequeno"
+                            @onclick="() => PedeApagar(m)">Apagar</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<Confirmacao Visivel="_confirmar"
+             Titulo="Apagar modo"
+             Mensagem="@($"Apagar o modo «{_aApagar?.Nome}»?")"
+             OnConfirma="ApagaAsync"
+             OnCancela="() => _confirmar = false" />
+
+@code {
+    private List<ModoDisponibilizacao> _modos = new();
+    private ModoDisponibilizacao? _aApagar;
+    private bool _confirmar;
+
+    protected override async Task OnInitializedAsync() => await CarregaAsync();
+
+    private async Task CarregaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        _modos = await contexto.ModosDisponibilizacao.OrderBy(m => m.Nome).ToListAsync();
+    }
+
+    private void PedeApagar(ModoDisponibilizacao modo)
+    {
+        _aApagar = modo;
+        _confirmar = true;
+    }
+
+    private async Task ApagaAsync()
+    {
+        _confirmar = false;
+
+        if (_aApagar is null)
+        {
+            return;
+        }
+
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        if (await contexto.Alojamentos.AnyAsync(a => a.ModoDisponibilizacaoId == _aApagar.Id))
+        {
+            Mensagens.MostraErro($"O modo «{_aApagar.Nome}» está a ser usado por alojamentos.");
+            _aApagar = null;
+            return;
+        }
+
+        contexto.ModosDisponibilizacao.Remove(_aApagar);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso($"Modo «{_aApagar.Nome}» apagado.");
+        _aApagar = null;
+        await CarregaAsync();
+    }
+}

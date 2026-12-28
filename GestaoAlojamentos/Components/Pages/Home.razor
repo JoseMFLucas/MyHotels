@@ -1,0 +1,70 @@
+@page "/"
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+
+<PageTitle>MyHotels — Gestão de Alojamentos</PageTitle>
+
+@* Página inicial: um pequeno resumo da base de dados. Não mostra nenhuma
+   entrada Gerir a quem não tem sessão iniciada. *@
+<h1>MyHotels</h1>
+<p class="subtitulo">
+    Aplicação de gestão da cadeia de hotéis e aparthotéis: alojamentos,
+    categorias, modos de disponibilização, clientes e reservas.
+</p>
+
+<AuthorizeView Roles="Admin,Funcionario">
+    <Authorized>
+        <div class="cartoes">
+            <div class="cartao">
+                <span class="cartao-numero">@_alojamentos</span>
+                <span class="cartao-rotulo">Alojamentos</span>
+            </div>
+            <div class="cartao">
+                <span class="cartao-numero">@_categorias</span>
+                <span class="cartao-rotulo">Categorias</span>
+            </div>
+            <div class="cartao">
+                <span class="cartao-numero">@_reservas</span>
+                <span class="cartao-rotulo">Reservas</span>
+            </div>
+            <div class="cartao">
+                <span class="cartao-numero">@_clientes</span>
+                <span class="cartao-rotulo">Clientes</span>
+            </div>
+        </div>
+
+        <div class="aviso aviso-info">
+            <p>
+                Sessão iniciada como <strong>@context.User.Identity?.Name</strong>.
+                Use o menu <strong>Gerir</strong> à esquerda para administrar os alojamentos.
+            </p>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <div class="aviso aviso-info">
+            <p>
+                Esta é a aplicação de uso exclusivo dos administradores e gestores.
+                <a href="Account/Login">Inicie sessão</a> para gerir os alojamentos.
+            </p>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private int _alojamentos;
+    private int _categorias;
+    private int _reservas;
+    private int _clientes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        _alojamentos = await contexto.Alojamentos.CountAsync();
+        _categorias = await contexto.Categorias.CountAsync();
+        _reservas = await contexto.Reservas.CountAsync();
+
+        // Clientes = utilizadores com o role "Cliente".
+        var perfilCliente = await contexto.Roles.Where(r => r.Name == "Cliente").Select(r => r.Id).FirstOrDefaultAsync();
+        _clientes = await contexto.UserRoles.CountAsync(ur => ur.RoleId == perfilCliente);
+    }
+}

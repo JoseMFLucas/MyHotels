@@ -1,0 +1,30 @@
+@* O cartão de um alojamento (quarto, suite, apartamento): o nome e o preço por noite,
+   a imagem, o hotel, e os botões ⓘ e Reservar centrados na base.
+   Recebe o alojamento e desenha-o; não fala com a API.
+   O botão Reservar tem comportamento próprio (pede o IReservaEstado). *@
+<article class="cartao-alojamento @(Alojamento.PodeReservar ? "" : "indisponivel")">
+    <header class="cartao-alojamento-topo">
+        <span class="cartao-alojamento-nome">@Alojamento.NomeCurto</span>
+        <Preco Valor="Alojamento.PrecoComDesconto" Unidade="noite" />
+    </header>
+
+    <a class="cartao-alojamento-imagem" href="alojamento/@Alojamento.Id">
+        <ImagemProduto Url="@Alojamento.ImagemUrl" Alt="@Alojamento.NomeCurto" />
+    </a>
+
+    <small class="text-muted text-center">@Alojamento.Hotel · até @Alojamento.Capacidade @(Alojamento.Capacidade == 1 ? "pessoa" : "pessoas")</small>
+
+    @if (!Alojamento.PodeReservar)
+    {
+        <span class="cartao-alojamento-aviso">Indisponível</span>
+    }
+
+    <footer class="cartao-alojamento-botoes">
+        <BotaoInfo Alojamento="Alojamento" />
+        <BotaoReservar Alojamento="Alojamento" />
+    </footer>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public AlojamentoDto Alojamento { get; set; } = default!;
+}

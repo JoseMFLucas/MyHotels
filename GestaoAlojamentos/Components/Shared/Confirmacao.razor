@@ -1,0 +1,27 @@
+@* Janela de confirmação reutilizável, usada antes de apagar.
+   Recebe o texto por parâmetro e devolve a decisão por EventCallback. *@
+@if (Visivel)
+{
+    <div class="modal-fundo">
+        <div class="modal" role="dialog" aria-modal="true">
+            <h3>@Titulo</h3>
+            <p>@Mensagem</p>
+
+            <div class="modal-botoes">
+                <button type="button" class="botao botao-claro" @onclick="Cancela">Cancelar</button>
+                <button type="button" class="botao botao-perigo" @onclick="Confirma">Apagar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Visivel { get; set; }
+    [Parameter] public string Titulo { get; set; } = "Confirmar";
+    [Parameter] public string Mensagem { get; set; } = "Tem a certeza que quer apagar este registo?";
+    [Parameter] public EventCallback OnConfirma { get; set; }
+    [Parameter] public EventCallback OnCancela { get; set; }
+
+    private async Task Confirma() => await OnConfirma.InvokeAsync();
+    private async Task Cancela() => await OnCancela.InvokeAsync();
+}

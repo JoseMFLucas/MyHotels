@@ -1,0 +1,185 @@
+@page "/alojamentos/criar"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+@inject NavigationManager Navigation
+@inject IImagensService Imagens
+
+<PageTitle>Novo alojamento — MyHotels</PageTitle>
+
+<h1>Novo alojamento</h1>
+
+<EditForm Model="_modelo" OnValidSubmit="GravaAsync" FormName="criar-alojamento">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="aviso aviso-erro" />
+
+    <div class="campo">
+        <label for="nome">Nome *</label>
+        <InputText id="nome" @bind-Value="_modelo.Nome" class="entrada" placeholder="Hotel Alfa - Quarto Duplo" />
+        <small>Primeiro o hotel, depois um hífen com espaços, depois o alojamento.</small>
+        <ValidationMessage For="() => _modelo.Nome" />
+    </div>
+
+    <div class="campo">
+        <label for="descricao">Descrição</label>
+        <InputTextArea id="descricao" @bind-Value="_modelo.Descricao" class="entrada" rows="4" />
+    </div>
+
+    <div class="grelha-campos">
+        <div class="campo">
+            <label for="preco">Preço / noite (€) *</label>
+            <InputNumber id="preco" @bind-Value="_modelo.PrecoNoite" class="entrada" />
+            <ValidationMessage For="() => _modelo.PrecoNoite" />
+        </div>
+
+        <div class="campo">
+            <label for="stock">Stock *</label>
+            <InputNumber id="stock" @bind-Value="_modelo.Stock" class="entrada" />
+            <ValidationMessage For="() => _modelo.Stock" />
+        </div>
+
+        <div class="campo">
+            <label for="estrelas">Estrelas *</label>
+            <InputNumber id="estrelas" @bind-Value="_modelo.Estrelas" class="entrada" />
+            <ValidationMessage For="() => _modelo.Estrelas" />
+        </div>
+    </div>
+
+    @* Caixas de escolha para as chaves estrangeiras: é isto que o scaffolding
+       não faz sozinho (ficha 5, alínea 4.i). *@
+    <div class="grelha-campos">
+        <div class="campo">
+            <label for="categoria">Categoria *</label>
+            <InputSelect id="categoria" @bind-Value="_modelo.CategoriaId" class="entrada">
+                <option value="0">-- escolha --</option>
+                @foreach (var c in _categorias)
+                {
+                    <option value="@c.Id">@c.Nome</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => _modelo.CategoriaId" />
+        </div>
+
+        <div class="campo">
+            <label for="tipo">Tipo de Alojamento *</label>
+            <InputSelect id="tipo" @bind-Value="_modelo.TipoAlojamentoId" class="entrada">
+                <option value="0">-- escolha --</option>
+                @foreach (var t in _tipos)
+                {
+                    <option value="@t.Id">@t.Nome (@t.Capacidade pess.)</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => _modelo.TipoAlojamentoId" />
+        </div>
+
+        <div class="campo">
+            <label for="modo">Modo de Disponibilização *</label>
+            <InputSelect id="modo" @bind-Value="_modelo.ModoDisponibilizacaoId" class="entrada">
+                <option value="0">-- escolha --</option>
+                @foreach (var m in _modos)
+                {
+                    <option value="@m.Id">@m.Nome (@m.Desconto.ToString("0.##") % desc.)</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => _modelo.ModoDisponibilizacaoId" />
+        </div>
+
+        <div class="campo">
+            <label for="morada">Morada *</label>
+            <InputSelect id="morada" @bind-Value="_modelo.MoradaId" class="entrada">
+                <option value="0">-- escolha --</option>
+                @foreach (var m in _moradas)
+                {
+                    <option value="@m.Id">@m.EnderecoCompleto</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => _modelo.MoradaId" />
+        </div>
+    </div>
+
+    <div class="campo campo-caixa">
+        <InputCheckbox id="ativo" @bind-Value="_modelo.Ativo" />
+        <label for="ativo">Ativo</label>
+    </div>
+
+    <div class="campo campo-caixa">
+        <InputCheckbox id="visivel" @bind-Value="_modelo.Visivel" />
+        <label for="visivel">Visível para os clientes</label>
+    </div>
+
+    <div class="campo campo-caixa">
+        <InputCheckbox id="disponivel" @bind-Value="_modelo.DisponivelParaReserva" />
+        <label for="disponivel">Disponível para reserva</label>
+    </div>
+
+    <div class="campo campo-caixa">
+        <InputCheckbox id="destaque" @bind-Value="_modelo.EmDestaque" />
+        <label for="destaque">Em destaque</label>
+    </div>
+
+    <div class="campo">
+        <label for="imagem">Imagem</label>
+        <InputFile id="imagem" OnChange="EscolheImagem" class="entrada" accept="image/*" />
+        @if (!string.IsNullOrWhiteSpace(_modelo.ImagemUrl))
+        {
+            <img src="@_modelo.ImagemUrl" alt="Imagem do alojamento" class="miniatura" />
+        }
+    </div>
+
+    <div class="barra-acoes">
+        <button type="submit" class="botao botao-cheio">Gravar</button>
+        <a href="alojamentos" class="botao botao-claro">Cancelar</a>
+    </div>
+</EditForm>
+
+@code {
+    private readonly Alojamento _modelo = new();
+    private List<Categoria> _categorias = new();
+    private List<TipoAlojamento> _tipos = new();
+    private List<ModoDisponibilizacao> _modos = new();
+    private List<Morada> _moradas = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        _categorias = await contexto.Categorias.OrderBy(c => c.Nome).ToListAsync();
+        _tipos = await contexto.TiposAlojamento.OrderBy(t => t.Nome).ToListAsync();
+        _modos = await contexto.ModosDisponibilizacao.OrderBy(m => m.Nome).ToListAsync();
+        // Cada morada serve um só alojamento (relação 1-para-1): só se mostram as livres.
+        // As moradas de faturação dos clientes também ficam de fora.
+        _moradas = await contexto.Moradas
+            .Where(m => m.Alojamento == null && !contexto.Users.Any(u => u.MoradaId == m.Id))
+            .OrderBy(m => m.Localidade)
+            .ToListAsync();
+    }
+
+    private async Task EscolheImagem(InputFileChangeEventArgs e)
+    {
+        if (e.File is not null)
+        {
+            _modelo.ImagemUrl = await Imagens.GuardaImagemAsync(e.File);
+        }
+    }
+
+    private async Task GravaAsync()
+    {
+        // O hotel vem antes do travessão no nome (ver Alojamento.Hotel).
+        _modelo.Nome = _modelo.Nome.Replace(" - ", " — ").Trim();
+
+        if (!_modelo.Nome.Contains(" — "))
+        {
+            Mensagens.MostraErro("O nome tem de ter o hotel e o alojamento: Hotel Alfa - Quarto Duplo.");
+            return;
+        }
+
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        contexto.Alojamentos.Add(_modelo);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso($"Alojamento «{_modelo.Nome}» criado.");
+        Navigation.NavigateTo("alojamentos");
+    }
+}

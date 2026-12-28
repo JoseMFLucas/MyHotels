@@ -1,0 +1,13 @@
+@* A imagem de um hotel ou de um alojamento. Recebe o ImagemUrl que veio da API e
+   pede à classe Recursos o endereço completo. Se não houver imagem, mostra a "sem imagem".
+   onerror (JavaScript do próprio browser): se o ficheiro não carregar, troca para a "sem imagem".
+   Uso: <ImagemProduto Url="@alojamento.ImagemUrl" Alt="@alojamento.Nome" /> *@
+<img class="imagem-produto" src="@(Recursos.Imagem(Url))" alt="@Alt" loading="lazy"
+     onerror="this.onerror=null;this.src='@(Recursos.SemImagem)'" />
+
+@code {
+    [Parameter] public string? Url { get; set; }
+
+    // O texto alternativo (o nome), para leitores de ecrã.
+    [Parameter] public string Alt { get; set; } = "";
+}

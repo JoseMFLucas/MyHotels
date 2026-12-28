@@ -1,0 +1,43 @@
+@page "/Account/Manage"
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Identity
+@inject AuthenticationStateProvider EstadoAutenticacao
+@inject UserManager<ApplicationUser> UserManager
+
+<PageTitle>Conta — MyHotels</PageTitle>
+
+<h1>A minha conta</h1>
+
+@if (_utilizador is null)
+{
+    <div class="aviso aviso-info"><p>A carregar...</p></div>
+}
+else
+{
+    <div class="cartao-texto">
+        <p><strong>Nome:</strong> @_utilizador.NomeCompleto</p>
+        <p><strong>Email:</strong> @_utilizador.Email</p>
+        <p><strong>Registado desde:</strong> @_utilizador.DataRegisto.ToString("dd/MM/yyyy")</p>
+        <p><strong>Perfis:</strong> @string.Join(", ", _roles)</p>
+    </div>
+
+    <div class="barra-acoes">
+        <a href="/" class="botao botao-claro">Voltar ao início</a>
+    </div>
+}
+
+@code {
+    private ApplicationUser? _utilizador;
+    private List<string> _roles = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var estado = await EstadoAutenticacao.GetAuthenticationStateAsync();
+        _utilizador = await UserManager.GetUserAsync(estado.User);
+
+        if (_utilizador is not null)
+        {
+            _roles = (await UserManager.GetRolesAsync(_utilizador)).ToList();
+        }
+    }
+}

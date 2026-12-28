@@ -1,0 +1,161 @@
+@page "/reserva"
+@* A reserva em preparação: as datas, os hóspedes e os alojamentos com as quantidades.
+   Não pede login: o enunciado só o exige ao finalizar.
+   Os preços vêm sempre frescos: se alguma coisa mudou, o IReservaEstado corrige e explica (avisos). *@
+@inject IReservaEstado Estado
+@inject INotificacoes Notificacoes
+
+<PageTitle>A minha reserva · MyHotels</PageTitle>
+
+<Voltar Texto="Ver mais alojamentos" />
+<h1>A minha reserva</h1>
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@erro</div>
+}
+else if (detalhe is null)
+{
+    <Carregando Texto="A carregar a reserva..." />
+}
+else if (detalhe.Itens.Count == 0)
+{
+    <p>Ainda não escolheste nenhum alojamento. <a href="">Ver os hotéis</a></p>
+}
+else
+{
+    <p class="fs-5">@detalhe.Hotel</p>
+
+    @* Cada mudança guarda logo e recalcula o total (@bind:after). *@
+    <div class="reserva-estadia">
+        <div>
+            <label class="form-label" for="checkin">Check-in</label>
+            <input id="checkin" type="date" class="form-control" min="@Iso(Hoje)" @bind="checkIn" @bind:after="MudarCheckInAsync" />
+        </div>
+        <div>
+            <label class="form-label" for="checkout">Check-out</label>
+            <input id="checkout" type="date" class="form-control" min="@Iso(checkIn.AddDays(1))" @bind="checkOut" @bind:after="GuardarEstadiaAsync" />
+        </div>
+        <div>
+            <label class="form-label" for="hospedes">Hóspedes</label>
+            <input id="hospedes" type="number" class="form-control" min="1" max="@detalhe.Lotacao" @bind="hospedes" @bind:after="GuardarEstadiaAsync" />
+        </div>
+    </div>
+
+    <div class="carrinho">
+        @foreach (var item in detalhe.Itens)
+        {
+            <div class="carrinho-linha" @key="item.Alojamento.Id">
+                <a class="carrinho-imagem" href="alojamento/@item.Alojamento.Id">
+                    <ImagemProduto Url="@item.Alojamento.ImagemUrl" Alt="@item.Alojamento.NomeCurto" />
+                </a>
+                <div class="carrinho-nome">
+                    <strong>@item.Alojamento.NomeCurto</strong>
+                    <Preco Valor="item.Alojamento.PrecoComDesconto" Unidade="noite" />
+                    <small class="text-muted">até @item.Alojamento.Capacidade @(item.Alojamento.Capacidade == 1 ? "pessoa" : "pessoas") cada</small>
+                </div>
+                <SeletorQuantidade Valor="item.Quantidade" Maximo="item.Alojamento.Maximo"
+                                   ValorChanged="q => MudarQuantidadeAsync(item.Alojamento, q)" />
+                <span class="carrinho-subtotal">@Formatos.Euros(item.Valor(detalhe.Noites))</span>
+                <button type="button" class="botao-redondo" title="Remover" @onclick="() => aRemover = item.Alojamento">
+                    <Icone Nome="lixo" Titulo="Remover" />
+                </button>
+            </div>
+        }
+
+        <div class="carrinho-total">
+            <span>Total de @Formatos.Noites(detalhe.Noites) (IVA incluído)</span>
+            <strong>@Formatos.Euros(detalhe.Total)</strong>
+        </div>
+
+        @if (detalhe.Problema is not null)
+        {
+            <div class="alert alert-warning mb-0" role="alert">@detalhe.Problema</div>
+        }
+        else
+        {
+            @* Sem sessão, a página Finalizar (que tem [Authorize]) manda primeiro para Entrar e volta depois. *@
+            <p class="text-end">
+                <a class="btn btn-primary" href="reserva/finalizar">
+                    <AuthorizeView>
+                        <Authorized>Finalizar reserva</Authorized>
+                        <NotAuthorized>Entrar e finalizar reserva</NotAuthorized>
+                    </AuthorizeView>
+                </a>
+            </p>
+        }
+    </div>
+}
+
+<ModalConfirmacao Aberto="aRemover is not null" Titulo="Tirar da reserva"
+                  Mensagem="@($"Tirar {aRemover?.NomeCurto} da reserva?")" TextoConfirmar="Tirar"
+                  AoConfirmar="RemoverAsync" AoCancelar="() => aRemover = null" />
+
+@code {
+    private ReservaDetalhe? detalhe;
+    private string? erro;
+
+    // Os valores dos três campos de cima.
+    private DateOnly checkIn;
+    private DateOnly checkOut;
+    private int hospedes;
+
+    // O alojamento que o cliente quer tirar (o modal de confirmação abre enquanto não for null).
+    private AlojamentoDto? aRemover;
+
+    private static DateOnly Hoje => DateOnly.FromDateTime(DateTime.Today);
+
+    // O <input type="date"> quer sempre a data neste formato: 2026-12-28.
+    private static string Iso(DateOnly dia) => dia.ToString("yyyy-MM-dd");
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        var resultado = await Estado.ObterDetalheAsync();
+        if (!resultado.Sucesso)
+        {
+            erro = resultado.Mensagem;
+            return;
+        }
+
+        detalhe = resultado.Dados!;
+        checkIn = detalhe.CheckIn;
+        checkOut = detalhe.CheckOut;
+        hospedes = detalhe.Hospedes;
+
+        foreach (var aviso in detalhe.Avisos)
+            Notificacoes.Aviso(aviso);
+    }
+
+    // Se o check-in passar para depois do check-out, empurra o check-out para a noite seguinte.
+    private Task MudarCheckInAsync()
+    {
+        if (checkOut <= checkIn)
+            checkOut = checkIn.AddDays(1);
+        return GuardarEstadiaAsync();
+    }
+
+    private async Task GuardarEstadiaAsync()
+    {
+        await Estado.DefinirEstadiaAsync(checkIn, checkOut, hospedes);
+        await CarregarAsync();
+    }
+
+    private async Task MudarQuantidadeAsync(AlojamentoDto alojamento, int quantidade)
+    {
+        var resultado = await Estado.DefinirAsync(alojamento, quantidade);
+        if (!resultado.Sucesso)
+            Notificacoes.Erro(resultado.Mensagem!);
+        await CarregarAsync();
+    }
+
+    private async Task RemoverAsync()
+    {
+        var alojamento = aRemover!;
+        aRemover = null;
+        await Estado.RemoverAsync(alojamento.Id);
+        Notificacoes.Info($"{alojamento.NomeCurto} saiu da reserva.");
+        await CarregarAsync();
+    }
+}

@@ -1,0 +1,66 @@
+.reserva-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.reserva-linhas {
+    background-color: #fff;
+}
+
+/* Os cartões: estadia, valores e recibo. auto-fit: tantas colunas quantas couberem. */
+.reserva-cartoes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.75rem;
+}
+
+.reserva-cartao {
+    padding: 1rem 1.25rem;
+    border-top: 4px solid var(--cor-primaria);
+    border-radius: 0.75rem;
+    background-color: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.reserva-cartao h2 {
+    margin: 0 0 0.6rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--cor-primaria-escura);
+}
+
+/* "Check-in 28/12/2026": a etiqueta à esquerda, em cinzento. */
+.reserva-dado {
+    display: flex;
+    margin: 0.35rem 0 0;
+}
+
+.reserva-dado span {
+    flex: 0 0 6rem;
+    font-size: 0.85rem;
+    color: #6c757d;
+}
+
+/* O loader: uma camada semitransparente por cima de tudo, com uma caixa ao centro. */
+.pagamento-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.45);
+}
+
+.pagamento-caixa {
+    padding: 2rem 2.5rem;
+    border-radius: 1rem;
+    background-color: #fff;
+    text-align: center;
+}

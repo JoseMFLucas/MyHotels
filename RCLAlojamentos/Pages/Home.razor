@@ -1,0 +1,98 @@
+@page "/"
+@* A Home do MyHotels, com os frisos que o enunciado pede (ponto 7):
+   1.º friso: os hotéis e aparthotéis (o primeiro é "Todos");
+   2.º friso: os alojamentos do hotel escolhido no 1.º;
+   no fim: um alojamento "Em destaque", escolhido ao acaso.
+   Está na RCLAlojamentos, por isso é a MESMA página na Web e no MAUI.
+   Só a página pede dados (pelas interfaces); os componentes só recebem e desenham. *@
+@inject IAlojamentosApi AlojamentosApi
+
+<PageTitle>MyHotels</PageTitle>
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-3" role="alert">
+        <span class="flex-grow-1">@erro</span>
+        <button class="btn btn-outline-danger" @onclick="CarregarAsync">Tentar outra vez</button>
+    </div>
+}
+else if (todos is null)
+{
+    <Carregando Texto="A abrir o MyHotels..." />
+}
+else
+{
+    <Carrossel Itens="hoteis" Titulo="Os nossos hotéis">
+        <ItemTemplate Context="hotel">
+            <CartaoHotel Hotel="hotel" Selecionado="hotel == hotelEscolhido" AoEscolher="Escolher" />
+        </ItemTemplate>
+    </Carrossel>
+
+    <Carrossel Itens="alojamentos" MostrarIndicadores="true" Titulo="@tituloAlojamentos">
+        <ItemTemplate Context="alojamento">
+            <CartaoAlojamento Alojamento="alojamento" />
+        </ItemTemplate>
+        <Vazio>
+            <p>De momento não há alojamentos para mostrar.</p>
+        </Vazio>
+    </Carrossel>
+
+    <p class="text-end"><a href="@ligacaoLista">Ver em lista e filtrar por categoria ›</a></p>
+
+    @if (destaque is not null)
+    {
+        <Destaque Alojamento="destaque" />
+    }
+}
+
+@code {
+    private List<AlojamentoDto>? todos;           // todos os alojamentos, como vieram da API
+    private List<AlojamentoDto> alojamentos = []; // os que se veem no 2.º friso
+    private List<HotelDto> hoteis = [];           // o 1.º friso
+    private HotelDto hotelEscolhido = Todos;
+    private AlojamentoDto? destaque;
+    private string? erro;
+
+    // O cartão "Todos": não é um hotel, é só para o friso (o nome vazio distingue-o).
+    private static readonly HotelDto Todos = new("", "", 0, Recursos.Marca.Banner);
+
+    private string tituloAlojamentos =>
+        hotelEscolhido == Todos ? "Todos os alojamentos" : $"Alojamentos: {hotelEscolhido.Nome}";
+
+    // EscapeDataString: escreve o nome de forma a caber num endereço ("Hotel Baixa" → "Hotel%20Baixa").
+    private string ligacaoLista =>
+        hotelEscolhido == Todos ? "alojamentos" : $"alojamentos?hotel={Uri.EscapeDataString(hotelEscolhido.Nome)}";
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        erro = null;
+
+        // Os dois pedidos ao mesmo tempo: arrancam os dois, e só depois se espera por cada um.
+        var pedidoTodos = AlojamentosApi.ObterTodosAsync();
+        var pedidoDestaque = AlojamentosApi.ObterDestaqueAsync();
+        var resultado = await pedidoTodos;
+        var resultadoDestaque = await pedidoDestaque;
+
+        if (!resultado.Sucesso)
+        {
+            erro = resultado.Mensagem;   // já vem em português, do catálogo MensagensErro
+            return;
+        }
+
+        todos = resultado.Dados!;
+        alojamentos = todos;
+        hoteis = [Todos, .. HotelDto.DeAlojamentos(todos)];   // "Todos" primeiro, depois os hotéis
+        hotelEscolhido = Todos;
+        destaque = resultadoDestaque.Dados;   // se falhar fica null, e a Home aparece sem destaque
+    }
+
+    // Clicaram num hotel do 1.º friso: o 2.º friso passa a mostrar só os alojamentos dele.
+    // Filtra-se a lista que já temos (LINQ), sem outro pedido à API.
+    private void Escolher(HotelDto hotel)
+    {
+        hotelEscolhido = hotel;
+        alojamentos = hotel == Todos ? todos! : todos!.Where(a => a.Hotel == hotel.Nome).ToList();
+    }
+}

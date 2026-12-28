@@ -1,0 +1,128 @@
+@page "/reserva/finalizar"
+@* Finalizar a reserva: um resumo, um campo de observações e o botão que a cria.
+   [Authorize]: é AQUI que o login passa a ser obrigatório (o enunciado: "só precisarão de se
+   autenticar aquando da finalização"). Sem sessão, o Routes.razor mostra o <IrParaEntrar />,
+   que manda para Entrar e volta aqui depois. A reserva não se perde: está no dispositivo. *@
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject IReservaEstado Reserva
+@inject IReservasApi ReservasApi
+@inject NavigationManager Navegacao
+
+<PageTitle>Finalizar reserva · MyHotels</PageTitle>
+
+<Voltar Href="reserva" Texto="Voltar à minha reserva" />
+
+<h1>Finalizar reserva</h1>
+
+@if (erroCarregar is not null)
+{
+    <div class="alert alert-danger" role="alert">@erroCarregar</div>
+}
+else if (detalhe is null)
+{
+    <Carregando Texto="A preparar a reserva..." />
+}
+else if (detalhe.Itens.Count == 0)
+{
+    <p>Ainda não escolheste nenhum alojamento. <a href="">Ver os hotéis</a></p>
+}
+else if (detalhe.Problema is not null)
+{
+    <div class="alert alert-warning" role="alert">@detalhe.Problema <a href="reserva">Corrigir a reserva</a></div>
+}
+else
+{
+    <div class="checkout">
+        <EditForm Model="formulario" OnValidSubmit="ReservarAsync">
+            <DataAnnotationsValidator />
+
+            @if (erro is not null)
+            {
+                <div class="alert alert-danger" role="alert">@erro</div>
+            }
+
+            <h2 class="h5">@detalhe.Hotel</h2>
+            <p>
+                De <strong>@Formatos.Dia(detalhe.CheckIn)</strong> a <strong>@Formatos.Dia(detalhe.CheckOut)</strong>
+                (@Formatos.Noites(detalhe.Noites)), para @detalhe.Hospedes @(detalhe.Hospedes == 1 ? "hóspede" : "hóspedes").
+            </p>
+
+            <label class="form-label" for="observacoes">Observações <span class="text-muted">(opcional)</span></label>
+            <InputTextArea id="observacoes" @bind-Value="formulario.Observacoes" class="form-control" rows="3"
+                           placeholder="Por exemplo: chegamos depois das 22h." />
+            <ValidationMessage For="() => formulario.Observacoes" class="text-danger" />
+
+            @* Desligado enquanto o pedido está a caminho: dois cliques não criam duas reservas. *@
+            <button type="submit" class="btn btn-primary w-100 mt-4" disabled="@aEnviar">
+                @(aEnviar ? "A criar a reserva..." : "Reservar")
+            </button>
+        </EditForm>
+
+        <aside class="checkout-resumo">
+            <h2 class="h5">Resumo</h2>
+            @foreach (var item in detalhe.Itens)
+            {
+                <div class="checkout-linha">
+                    <span>@item.Quantidade × @item.Alojamento.NomeCurto</span>
+                    <span>@Formatos.Euros(item.Valor(detalhe.Noites))</span>
+                </div>
+            }
+            <div class="checkout-total">
+                <span>Total (IVA incluído)</span>
+                <strong>@Formatos.Euros(detalhe.Total)</strong>
+            </div>
+            <p class="small text-muted mb-1">O pagamento é feito depois de o hotel confirmar a reserva.</p>
+            <p class="small text-muted mb-0">Os preços e a disponibilidade são confirmados quando carregas em Reservar.</p>
+        </aside>
+    </div>
+}
+
+@code {
+    private ReservaDetalhe? detalhe;
+    private string? erroCarregar;
+    private string? erro;
+    private bool aEnviar;
+
+    private readonly Formulario formulario = new();
+
+    // O modelo do formulário: só tem o campo que o cliente escreve nesta página.
+    private class Formulario
+    {
+        [StringLength(300, ErrorMessage = "As observações têm no máximo 300 carateres.")]
+        public string? Observacoes { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var resultado = await Reserva.ObterDetalheAsync();
+        if (resultado.Sucesso)
+            detalhe = resultado.Dados;
+        else
+            erroCarregar = resultado.Mensagem;
+    }
+
+    private async Task ReservarAsync()
+    {
+        aEnviar = true;
+        erro = null;
+
+        // Só ids e quantidades: quem decide os preços é a API.
+        var resultado = await ReservasApi.CriarAsync(new CriarReservaDto(
+            detalhe!.Itens.Select(i => new CriarItemDto(i.Alojamento.Id, i.Quantidade)).ToList(),
+            detalhe.CheckIn.ToDateTime(TimeOnly.MinValue),
+            detalhe.CheckOut.ToDateTime(TimeOnly.MinValue),
+            detalhe.Hospedes, formulario.Observacoes));
+
+        if (!resultado.Sucesso)
+        {
+            erro = resultado.Mensagem;
+            aEnviar = false;
+            return;
+        }
+
+        // A reserva já está na conta: esvazia a que estava em preparação e mostra a nova.
+        await Reserva.LimparAsync();
+        Navegacao.NavigateTo($"reservas/{resultado.Dados!.Id}");
+    }
+}

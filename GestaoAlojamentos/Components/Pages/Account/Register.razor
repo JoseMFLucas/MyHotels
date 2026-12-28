@@ -1,0 +1,54 @@
+@page "/Account/Register"
+@inject NavigationManager Navigation
+
+<PageTitle>Registar — MyHotels</PageTitle>
+
+<h1>Criar conta na Gestão de Alojamentos</h1>
+
+<div class="aviso aviso-info">
+    <p>
+        Esta conta é para uso interno da cadeia. Só entra depois de um administrador
+        lhe atribuir o perfil de <strong>Funcionário</strong>. Os <strong>Clientes</strong> registam-se na aplicação pública
+        MyHotels, não aqui.
+    </p>
+</div>
+
+@if (_erro)
+{
+    <div class="aviso aviso-erro">
+        <p>Não foi possível criar a conta. Verifique o email e a password (mínimo 6 caracteres).</p>
+    </div>
+}
+
+<form method="post" action="Account/Register">
+    <AntiforgeryToken />
+
+    <div class="campo">
+        <label for="nomeCompleto">Nome completo</label>
+        <input id="nomeCompleto" name="nomeCompleto" type="text" class="entrada" required />
+    </div>
+
+    <div class="campo">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" class="entrada" required />
+    </div>
+
+    <div class="campo">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" class="entrada" required />
+    </div>
+
+    <div class="barra-acoes">
+        <button type="submit" class="botao botao-cheio">Criar conta</button>
+        <a href="Account/Login" class="botao botao-claro">Já tenho conta</a>
+    </div>
+</form>
+
+@code {
+    [SupplyParameterFromQuery(Name = "erro")]
+    private string? Erro { get; set; }
+
+    private bool _erro;
+
+    protected override void OnParametersSet() => _erro = Erro == "1";
+}

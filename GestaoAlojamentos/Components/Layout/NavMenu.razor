@@ -1,0 +1,30 @@
+@* Menu vertical. As entradas Gerir só aparecem a Admin e Funcionário:
+   é a primeira barreira de acesso (a segunda é o [Authorize] em cada página). *@
+<aside class="menu-lateral">
+    <nav>
+        <ul class="menu-lista">
+            <li><NavLink class="menu-item" href="/" Match="NavLinkMatch.All">Início</NavLink></li>
+            <li><NavLink class="menu-item" href="sobre">Sobre</NavLink></li>
+        </ul>
+
+        <AuthorizeView Roles="Admin,Funcionario">
+            <Authorized>
+                <h3 class="menu-titulo">Gerir</h3>
+                <ul class="menu-lista">
+                    <li><NavLink class="menu-item" href="alojamentos" Match="NavLinkMatch.All">Alojamentos</NavLink></li>
+                    <li><NavLink class="menu-item" href="alojamentos/sem-reserva">Fora da reserva</NavLink></li>
+                    <li><NavLink class="menu-item" href="categorias">Categorias</NavLink></li>
+                    <li><NavLink class="menu-item" href="tipos">Tipos de Alojamento</NavLink></li>
+                    <li><NavLink class="menu-item" href="modos">Modos de Disponibilização</NavLink></li>
+                    <li><NavLink class="menu-item" href="moradas">Moradas</NavLink></li>
+                    <li><NavLink class="menu-item" href="reservas">Reservas</NavLink></li>
+                    <li><NavLink class="menu-item" href="recibos">Recibos</NavLink></li>
+                    <li><NavLink class="menu-item" href="clientes">Clientes</NavLink></li>
+                    <AuthorizeView Roles="Admin" Context="soAdmin">
+                        <li><NavLink class="menu-item" href="funcionarios">Funcionários</NavLink></li>
+                    </AuthorizeView>
+                </ul>
+            </Authorized>
+        </AuthorizeView>
+    </nav>
+</aside>

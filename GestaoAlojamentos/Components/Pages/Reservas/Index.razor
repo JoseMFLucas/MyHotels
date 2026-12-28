@@ -1,0 +1,273 @@
+@page "/reservas"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@using Microsoft.AspNetCore.Components.QuickGrid
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+@inject IReservasService Reservas
+
+<PageTitle>Reservas — MyHotels</PageTitle>
+
+<h1>Reservas</h1>
+<p class="subtitulo">
+    É aqui que a equipa trata as reservas feitas pelos clientes na aplicação
+    MyHotels: confirmar, rejeitar, registar o pagamento e expedir o recibo.
+</p>
+
+<div class="filtros">
+    <div class="campo">
+        <label for="f-texto">Procurar</label>
+        <input id="f-texto" class="entrada" placeholder="Referência ou cliente" @bind="_texto" @bind:after="AplicaFiltrosAsync" />
+    </div>
+    <div class="campo">
+        <label for="f-estado">Estado</label>
+        <select id="f-estado" class="entrada" @bind="_estado" @bind:after="AplicaFiltrosAsync">
+            <option value="">Todos</option>
+            @foreach (var e in Enum.GetValues<EstadoReserva>())
+            {
+                <option value="@e">@e</option>
+            }
+        </select>
+    </div>
+    <div class="campo">
+        <label for="f-de">Check-in desde</label>
+        <input id="f-de" type="date" class="entrada" @bind="_de" @bind:after="AplicaFiltrosAsync" />
+    </div>
+    <div class="campo">
+        <label for="f-ate">Check-in até</label>
+        <input id="f-ate" type="date" class="entrada" @bind="_ate" @bind:after="AplicaFiltrosAsync" />
+    </div>
+</div>
+
+<div class="grelha-larga">
+<QuickGrid @ref="_grelha" Class="tabela" ItemsProvider="_fornecedor" Pagination="paginacao">
+    <PropertyColumn Property="r => r.Referencia" Title="Referência" Sortable="true" />
+    <PropertyColumn Property="r => r.DataReserva" Title="Feita a" Format="dd/MM/yyyy" Sortable="true"
+                    IsDefaultSortColumn="true" InitialSortDirection="SortDirection.Descending" />
+    <PropertyColumn Property="r => r.Cliente!.NomeCompleto" Title="Cliente" Sortable="true" />
+    <TemplateColumn Title="Alojamentos" Context="r">
+        @foreach (var i in r.Itens)
+        {
+            <div>@i.Quantidade × @i.Alojamento?.Nome</div>
+        }
+    </TemplateColumn>
+    <TemplateColumn Title="Datas" Context="r" SortBy="_porEntrada">
+        <div class="data">@r.DataEntrada.ToString("dd/MM/yyyy")</div>
+        <div class="data">a @r.DataSaida.ToString("dd/MM/yyyy")</div>
+        <div>@r.Noites @(r.Noites == 1 ? "noite" : "noites")</div>
+    </TemplateColumn>
+    <PropertyColumn Property="r => r.Total" Title="Total (€)" Format="N2" Sortable="true" />
+    <TemplateColumn Title="Estado" Context="r" SortBy="_porEstado">
+        <span class="etiqueta @Cor(r.Estado)">@(r.Estado == EstadoReserva.Concluida ? "Concluída" : r.Estado)</span>
+    </TemplateColumn>
+    <TemplateColumn Title="Ações" Context="r">
+        @if (r.Estado == EstadoReserva.Pendente)
+        {
+            <button type="button" class="botao botao-cheio botao-pequeno"
+                    @onclick="() => ConfirmaAsync(r)">Confirmar</button>
+            <button type="button" class="botao botao-perigo botao-pequeno"
+                    @onclick="() => RejeitaAsync(r)">Rejeitar</button>
+        }
+        @if (r.Estado == EstadoReserva.Confirmada)
+        {
+            <button type="button" class="botao botao-cheio botao-pequeno"
+                    @onclick="() => PagaAsync(r)">Registar pagamento</button>
+        }
+        @if (r.PodeConcluir)
+        {
+            <button type="button" class="botao botao-cheio botao-pequeno"
+                    @onclick="() => ConcluiAsync(r)">Concluir estadia</button>
+        }
+        @if (r.Recibo is not null && !r.Recibo.Expedido)
+        {
+            <button type="button" class="botao botao-claro botao-pequeno"
+                    @onclick="() => ExpedirAsync(r)">Expedir recibo</button>
+        }
+        @if (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada)
+        {
+            <button type="button" class="botao botao-claro botao-pequeno"
+                    @onclick="() => CancelaAsync(r)">Cancelar</button>
+        }
+    </TemplateColumn>
+</QuickGrid>
+</div>
+
+<div class="paginacao">
+    Reservas por página:
+    <select class="entrada" @bind="paginacao.ItemsPerPage" @bind:after="VoltaAoInicioAsync">
+        <option>5</option>
+        <option>10</option>
+        <option>20</option>
+    </select>
+</div>
+<Paginator State="paginacao">
+    <SummaryTemplate>@(paginacao.TotalItemCount ?? 0) registos</SummaryTemplate>
+</Paginator>
+
+@code {
+    private QuickGrid<Reserva> _grelha = default!;
+
+    // A função que a QuickGrid chama sempre que precisa de registos
+    // (ao abrir, ao mudar de página, ao ordenar e ao filtrar).
+    private GridItemsProvider<Reserva> _fornecedor = default!;
+    private PaginationState paginacao = new() { ItemsPerPage = 10 };
+
+    // A ordenação das colunas que não são uma propriedade simples.
+    private readonly GridSort<Reserva> _porEntrada = GridSort<Reserva>.ByAscending(r => r.DataEntrada);
+    private readonly GridSort<Reserva> _porEstado = GridSort<Reserva>.ByAscending(r => r.Estado);
+
+    // ----- Filtros -----
+    private string? _texto;
+    private EstadoReserva? _estado;
+    private DateTime? _de;
+    private DateTime? _ate;
+
+    protected override void OnInitialized()
+    {
+        _fornecedor = CarregaPaginaAsync;
+    }
+
+    // Vai buscar só a página pedida. Cada pedido abre o seu próprio contexto: com um só para
+    // toda a página, dois pedidos seguidos (filtrar e mudar de página) chocavam um com o outro.
+    private async ValueTask<GridItemsProviderResult<Reserva>> CarregaPaginaAsync(GridItemsProviderRequest<Reserva> pedido)
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        var consulta = MontaConsulta(contexto);
+
+        var total = await consulta.CountAsync();
+        var registos = await pedido.ApplySorting(consulta)
+            .Skip(pedido.StartIndex)
+            .Take(pedido.Count ?? total)
+            .ToListAsync();
+
+        return GridItemsProviderResult.From(registos, total);
+    }
+
+    // Monta a consulta com os filtros escolhidos. Ainda não vai à base de dados.
+    private IQueryable<Reserva> MontaConsulta(ApplicationDbContext contexto)
+    {
+        IQueryable<Reserva> consulta = contexto.Reservas
+            .AsNoTracking()
+            .Include(r => r.Cliente)
+            .Include(r => r.Itens).ThenInclude(i => i.Alojamento)
+            .Include(r => r.Recibo);
+
+        if (!string.IsNullOrWhiteSpace(_texto))
+        {
+            consulta = consulta.Where(r => r.Referencia.Contains(_texto)
+                                           || r.Cliente!.NomeCompleto.Contains(_texto));
+        }
+
+        if (_estado is not null)
+        {
+            consulta = consulta.Where(r => r.Estado == _estado);
+        }
+
+        if (_de is not null)
+        {
+            consulta = consulta.Where(r => r.DataEntrada >= _de);
+        }
+
+        if (_ate is not null)
+        {
+            consulta = consulta.Where(r => r.DataEntrada <= _ate);
+        }
+
+        return consulta;
+    }
+
+    // Mudou um filtro: volta à primeira página, e a QuickGrid pede os registos outra vez.
+    private Task AplicaFiltrosAsync() => VoltaAoInicioAsync();
+
+    private Task VoltaAoInicioAsync() => paginacao.SetCurrentPageIndexAsync(0);
+
+    private static string Cor(EstadoReserva estado) => estado switch
+    {
+        EstadoReserva.Pendente => "etiqueta-pendente",
+        EstadoReserva.Confirmada or EstadoReserva.Paga or EstadoReserva.Concluida => "etiqueta-ativa",
+        _ => "etiqueta-apagada"
+    };
+
+    private async Task ConfirmaAsync(Reserva reserva)
+    {
+        if (await Reservas.ConfirmaAsync(reserva.Id))
+        {
+            Mensagens.MostraSucesso($"Reserva {reserva.Referencia} confirmada.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível confirmar esta reserva.");
+        }
+
+        await _grelha.RefreshDataAsync();
+    }
+
+    private async Task RejeitaAsync(Reserva reserva)
+    {
+        if (await Reservas.RejeitaAsync(reserva.Id, "Rejeitada pela equipa."))
+        {
+            Mensagens.MostraSucesso($"Reserva {reserva.Referencia} rejeitada. O stock foi reposto.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível rejeitar esta reserva.");
+        }
+
+        await _grelha.RefreshDataAsync();
+    }
+
+    private async Task PagaAsync(Reserva reserva)
+    {
+        // Pagamento simulado: regista o método e emite o recibo.
+        var recibo = await Reservas.PagaAsync(reserva.Id, MetodoPagamento.CartaoCredito,
+            $"SIM-{DateTime.Now:HHmmss}");
+
+        if (recibo is not null)
+        {
+            Mensagens.MostraSucesso($"Pagamento registado. Recibo {recibo.NumeroRecibo} emitido.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível registar o pagamento.");
+        }
+
+        await _grelha.RefreshDataAsync();
+    }
+
+    private async Task ExpedirAsync(Reserva reserva)
+    {
+        if (reserva.Recibo is not null && await Reservas.ExpedirDocumentoAsync(reserva.Recibo.Id))
+        {
+            Mensagens.MostraSucesso($"Recibo {reserva.Recibo.NumeroRecibo} expedido ao cliente.");
+        }
+
+        await _grelha.RefreshDataAsync();
+    }
+
+    private async Task ConcluiAsync(Reserva reserva)
+    {
+        if (await Reservas.ConcluiAsync(reserva.Id))
+        {
+            Mensagens.MostraSucesso($"Estadia da reserva {reserva.Referencia} concluída. O stock foi reposto.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível concluir esta reserva.");
+        }
+
+        await _grelha.RefreshDataAsync();
+    }
+
+    private async Task CancelaAsync(Reserva reserva)
+    {
+        if (await Reservas.CancelaAsync(reserva.Id))
+        {
+            Mensagens.MostraSucesso($"Reserva {reserva.Referencia} cancelada. O stock foi reposto.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível cancelar esta reserva.");
+        }
+
+        await _grelha.RefreshDataAsync();
+    }
+}

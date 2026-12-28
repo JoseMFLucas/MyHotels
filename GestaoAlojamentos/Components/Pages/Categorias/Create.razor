@@ -1,0 +1,83 @@
+@page "/categorias/criar"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+@inject NavigationManager Navigation
+
+<PageTitle>Nova categoria — MyHotels</PageTitle>
+
+<h1>Nova categoria</h1>
+
+<EditForm Model="_modelo" OnValidSubmit="GravaAsync" FormName="criar-categoria">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="aviso aviso-erro" />
+
+    <div class="campo">
+        <label for="nome">Nome *</label>
+        <InputText id="nome" @bind-Value="_modelo.Nome" class="entrada" />
+        <ValidationMessage For="() => _modelo.Nome" />
+    </div>
+
+    <div class="campo">
+        <label for="descricao">Descrição</label>
+        <InputTextArea id="descricao" @bind-Value="_modelo.Descricao" class="entrada" rows="3" />
+        <ValidationMessage For="() => _modelo.Descricao" />
+    </div>
+
+    <div class="campo">
+        <label for="imagem">Ícone (imagem)</label>
+        <InputFile id="imagem" OnChange="EscolheImagem" class="entrada" accept="image/*" />
+        @if (!string.IsNullOrWhiteSpace(_modelo.ImagemUrl))
+        {
+            <img src="@_modelo.ImagemUrl" alt="Ícone da categoria" class="miniatura" />
+        }
+    </div>
+
+    <div class="barra-acoes">
+        <button type="submit" class="botao botao-cheio">Gravar</button>
+        <a href="categorias" class="botao botao-claro">Cancelar</a>
+    </div>
+</EditForm>
+
+@code {
+    private readonly Categoria _modelo = new();
+
+    private async Task EscolheImagem(InputFileChangeEventArgs e)
+    {
+        // Nota (ficha 5, secção 3.0): com interatividade Servidor recebe-se
+        // um IBrowserFile e não um IFormFile.
+        var ficheiro = e.File;
+
+        if (ficheiro is not null)
+        {
+            _modelo.ImagemUrl = await _imagens.GuardaImagemAsync(ficheiro);
+        }
+    }
+
+    private async Task GravaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        // Regra de negócio: o nome da categoria é único.
+        if (await contexto.Categorias.AnyAsync(c => c.Nome == _modelo.Nome))
+        {
+            Mensagens.MostraErro($"Já existe uma categoria chamada «{_modelo.Nome}».");
+            return;
+        }
+
+        contexto.Categorias.Add(new Categoria
+        {
+            Nome = _modelo.Nome,
+            Descricao = _modelo.Descricao,
+            ImagemUrl = _modelo.ImagemUrl
+        });
+
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso($"Categoria «{_modelo.Nome}» criada.");
+        Navigation.NavigateTo("categorias");
+    }
+
+    [Inject] private IImagensService _imagens { get; set; } = default!;
+}
