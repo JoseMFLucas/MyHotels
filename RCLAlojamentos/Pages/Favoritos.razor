@@ -1,0 +1,62 @@
+@page "/favoritos"
+@* Os hotéis favoritos. Clicar num cartão abre os alojamentos desse hotel. *@
+@implements IDisposable
+@* "Estado" e não "Favoritos": a página já se chama Favoritos (o nome do ficheiro). *@
+@inject IFavoritosEstado Estado
+@inject IAlojamentosApi AlojamentosApi
+@inject NavigationManager Navegacao
+
+<PageTitle>Favoritos · MyHotels</PageTitle>
+
+<Voltar />
+<h1>Hotéis favoritos</h1>
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@erro</div>
+}
+else if (hoteis is null)
+{
+    <Carregando Texto="A carregar os favoritos..." />
+}
+else if (visiveis.Count == 0)
+{
+    <p>Ainda não tens favoritos. Toca no ♡ de um hotel para o guardares aqui.</p>
+}
+else
+{
+    <div class="grelha">
+        @foreach (var hotel in visiveis)
+        {
+            <CartaoHotel @key="hotel.Nome" Hotel="hotel" AoEscolher="Abrir" />
+        }
+    </div>
+}
+
+@code {
+    private List<HotelDto>? hoteis;
+    private string? erro;
+
+    // Só os que ainda são favoritos: tirar o ♡ aqui faz o cartão desaparecer logo.
+    private List<HotelDto> visiveis => hoteis?.Where(h => Estado.EFavorito(h.Nome)).ToList() ?? [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Estado.Mudou += Atualizar;
+
+        await Estado.CarregarAsync();
+
+        // Os hotéis tiram-se dos alojamentos, como na Home.
+        var resultado = await AlojamentosApi.ObterTodosAsync();
+        if (resultado.Sucesso)
+            hoteis = HotelDto.DeAlojamentos(resultado.Dados!);
+        else
+            erro = resultado.Mensagem;
+    }
+
+    private void Abrir(HotelDto hotel) => Navegacao.NavigateTo($"alojamentos?hotel={Uri.EscapeDataString(hotel.Nome)}");
+
+    private void Atualizar() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Estado.Mudou -= Atualizar;
+}

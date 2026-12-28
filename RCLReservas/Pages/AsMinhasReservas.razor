@@ -1,0 +1,96 @@
+@page "/reservas"
+@* O histórico de reservas do cliente, com filtro por estado e ordenação (LINQ, na app). *@
+@attribute [Authorize]
+@inject IReservasApi ReservasApi
+
+<PageTitle>As minhas reservas · MyHotels</PageTitle>
+
+<Voltar />
+
+<h1>As minhas reservas</h1>
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@erro</div>
+}
+else if (reservas is null)
+{
+    <Carregando Texto="A carregar as reservas..." />
+}
+else if (reservas.Count == 0)
+{
+    <p>Ainda não fizeste nenhuma reserva. <a href="">Ver os hotéis</a></p>
+}
+else
+{
+    <div class="reservas-filtros">
+        <div>
+            <label class="form-label" for="estado">Estado</label>
+            <select id="estado" class="form-select" @bind="estado">
+                <option value="">Todos</option>
+                @foreach (var valor in Enum.GetValues<EstadoReserva>())
+                {
+                    <option value="@valor">@Formatos.Estado(valor)</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="ordem">Ordenar</label>
+            <select id="ordem" class="form-select" @bind="ordem">
+                <option value="recentes">Mais recentes primeiro</option>
+                <option value="checkin">Check-in mais próximo primeiro</option>
+                <option value="valor">Maior valor primeiro</option>
+            </select>
+        </div>
+    </div>
+
+    @if (Visiveis.Count == 0)
+    {
+        <p>Não há reservas neste estado.</p>
+    }
+    else
+    {
+        <div class="reservas-lista">
+            @foreach (var r in Visiveis)
+            {
+                <a class="reservas-linha" href="reservas/@r.Id" @key="r.Id">
+                    <strong>@r.Referencia</strong>
+                    <EtiquetaEstado Estado="r.Estado" />
+                    <span>@r.Quantidade × @r.Alojamento</span>
+                    <span class="text-muted">@Formatos.Dia(r.DataEntrada) a @Formatos.Dia(r.DataSaida)</span>
+                    <strong class="text-end">@Formatos.Euros(r.Total)</strong>
+                </a>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<ReservaDto>? reservas;
+    private string? erro;
+    private EstadoReserva? estado;   // null: todos
+    private string ordem = "recentes";
+
+    private List<ReservaDto> Visiveis
+    {
+        get
+        {
+            var filtradas = reservas!.Where(r => estado is null || r.Estado == estado);
+            return (ordem switch
+            {
+                "checkin" => filtradas.OrderBy(r => r.DataEntrada),
+                "valor" => filtradas.OrderByDescending(r => r.Total),
+                _ => filtradas.OrderByDescending(r => r.DataReserva)
+            }).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var resultado = await ReservasApi.ListarAsync();
+        if (resultado.Sucesso)
+            reservas = resultado.Dados;
+        else
+            erro = resultado.Mensagem;
+    }
+}

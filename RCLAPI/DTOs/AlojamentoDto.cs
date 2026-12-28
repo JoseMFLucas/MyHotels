@@ -1,35 +1,49 @@
 namespace RCLAPI.DTOs;
 
-// Um alojamento (o "produto" do MyHotels: um quarto, uma suite, um apartamento),
-// como vai chegar de GET /api/alojamentos e GET /api/alojamentos/{id}.
-// O hotel e a categoria vêm "aninhados", já com o nome (ReferenciaDto).
+// Um alojamento (o "produto" do MyHotels), como chega de GET /api/Alojamentos.
+// Os nomes das propriedades são os da API: o JSON tem de caber aqui, campo a campo.
 public class AlojamentoDto
 {
     public int Id { get; set; }
+
+    // Traz o hotel e o alojamento juntos: "Hotel Alfa — Suite Panorâmica".
     public string Nome { get; set; } = "";
-    public string Descricao { get; set; } = "";
+    public string? Descricao { get; set; }
+    public string? ImagemUrl { get; set; }
 
-    // Preço de uma noite, em euros, com IVA incluído.
+    // O preço de uma noite, antes e depois do desconto do modo de disponibilização.
     public decimal PrecoNoite { get; set; }
+    public decimal Desconto { get; set; }
+    public decimal PrecoComDesconto { get; set; }
 
-    // Quantas pessoas cabem.
-    public int LotacaoMax { get; set; }
+    // Quantas unidades iguais há para reservar.
+    public int Stock { get; set; }
+    public bool DisponivelParaReserva { get; set; }
 
-    public int NumeroQuartos { get; set; }
-    public int AreaM2 { get; set; }
+    // Quantas pessoas cabem em cada unidade.
+    public int Capacidade { get; set; }
+    public int Estrelas { get; set; }
 
-    // Quantos alojamentos iguais há para reservar (o "stock" do enunciado).
-    public int Quantidade { get; set; }
+    // As três maneiras de classificar: categoria (Hotel, Pousada...), subcategoria (Suite, T1...) e modo (Meia pensão...).
+    public int CategoriaId { get; set; }
+    public string Categoria { get; set; } = "";
+    public int TipoAlojamentoId { get; set; }
+    public string TipoAlojamento { get; set; } = "";
+    public string ModoDisponibilizacao { get; set; } = "";
+    public bool CancelamentoGratuito { get; set; }
 
-    // Pode ser reservado? (Ativo na gestão e com Quantidade > 0)
-    public bool Disponivel { get; set; }
+    public string? Morada { get; set; }
 
-    // De que hotel é, e de que categoria.
-    public ReferenciaDto Estabelecimento { get; set; } = new();
-    public ReferenciaDto Categoria { get; set; } = new();
+    // ---------- Calculados aqui, não vêm da API ----------
 
-    // As características (Wi-Fi, Vista mar, Ar condicionado...), só com o nome.
-    public List<string> Caracteristicas { get; set; } = [];
+    // A API não tem uma tabela de hotéis: o hotel é o que está antes do travessão no Nome.
+    private const string Separador = " — ";
+    public string Hotel => Nome.Split(Separador)[0].Trim();
 
-    public byte[]? Imagem { get; set; }
+    // E o nome do alojamento é o que está depois ("Suite Panorâmica").
+    public string NomeCurto => Nome.Contains(Separador) ? Nome[(Nome.IndexOf(Separador) + Separador.Length)..].Trim() : Nome;
+
+    // Quantas unidades se podem pedir de uma vez: o stock, até 20 (o limite da API).
+    public int Maximo => DisponivelParaReserva ? Math.Min(Stock, 20) : 0;
+    public bool PodeReservar => Maximo > 0;
 }

@@ -39,7 +39,7 @@
 
 /* O nome centrado, com espaço dos dois lados para não ficar por baixo da lupa. */
 .cartao-hotel-nome {
-    padding: 0 2.25rem;
+    padding: 0 2.5rem;
     font-weight: 700;
     text-align: center;
 }
@@ -71,4 +71,16 @@ button.cartao-hotel {
 .cartao-hotel-sub {
     font-size: 0.85rem;
     color: #555;
+}
+
+/* A moldura à volta do cartão: serve só para prender o ♡ ao canto superior esquerdo. */
+.cartao-hotel-moldura {
+    position: relative;
+    height: 100%;
+}
+
+.cartao-hotel-favorito {
+    position: absolute;
+    top: 0.6rem;
+    left: 0.5rem;
 }

@@ -1,13 +1,10 @@
 namespace RCLAPI.DTOs;
 
-// Uma categoria de alojamento (Quarto, Suite, Apartamento...), como vai chegar de GET /api/categorias.
+// Uma categoria (Hotel, Aparthotel...), de GET /api/Categorias,
+// ou um tipo de alojamento, a subcategoria (Suite, Apartamento T1...), de GET /api/lookups/tipos.
+// Para os filtros bastam o id e o nome; o resto do JSON é ignorado.
 public class CategoriaDto
 {
     public int Id { get; set; }
     public string Nome { get; set; } = "";
-
-    // A posição nas listagens: a mais baixa aparece primeiro.
-    public int Ordem { get; set; }
-
-    public byte[]? Imagem { get; set; }
 }

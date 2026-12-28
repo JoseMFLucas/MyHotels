@@ -1,0 +1,87 @@
+@page "/conta/entrar"
+@* Entrar, na versão MAUI. Ao contrário da Web, esta página É interativa: no MAUI não há
+   cookies nem servidor do frontend. O clique chama a SessaoMaui, que pede o token à API
+   e o guarda no SecureStorage. A moldura (CartaoConta) é a mesma da Web. *@
+@using MyHotelsMaui.Sessao
+@inject SessaoMaui Sessao
+@inject NavigationManager Navegacao
+@inject INotificacoes Notificacoes
+
+<PageTitle>Entrar · MyHotels</PageTitle>
+
+<CartaoConta Titulo="Entrar" Subtitulo="Só precisas de entrar para finalizar uma reserva e ver o teu histórico.">
+    <EditForm Model="dados" OnValidSubmit="EntrarAsync">
+        <DataAnnotationsValidator />
+
+        @if (erro is not null)
+        {
+            <div class="alert alert-danger" role="alert">@erro</div>
+        }
+        else if (Conta == "criada")
+        {
+            @* Vem da página Registar (?conta=criada). *@
+            <div class="alert alert-info" role="status">Conta criada, no estado Pendente. Podes entrar assim que um funcionário do MyHotels a aprovar.</div>
+        }
+
+        <div class="mb-3">
+            <label for="email" class="form-label">Email</label>
+            <InputText id="email" @bind-Value="dados.Email" class="form-control" autocomplete="username" />
+            <ValidationMessage For="() => dados.Email" class="text-danger" />
+        </div>
+
+        <div class="mb-3">
+            <label for="password" class="form-label">Palavra-passe</label>
+            <InputText id="password" type="password" @bind-Value="dados.Password" class="form-control" autocomplete="current-password" />
+            <ValidationMessage For="() => dados.Password" class="text-danger" />
+        </div>
+
+        @* Desligado enquanto se espera pela API: dois toques seguidos não fazem dois pedidos. *@
+        <button type="submit" class="btn btn-primary w-100" disabled="@aEnviar">
+            @(aEnviar ? "A entrar..." : "Entrar")
+        </button>
+    </EditForm>
+
+    @if (AppConfig.UsarDadosFalsos)
+    {
+        @* Só enquanto não há API: a conta de demonstração (RCLAPI/Servicos/Falsos/DadosFalsos.cs). *@
+        <p class="mt-3 mb-0 small text-muted">Demonstração sem API: cliente@myhotels.pt / Cliente.2026</p>
+    }
+
+    <p class="mt-3 mb-0 text-center">Ainda não tens conta? <a href="conta/registar">Regista-te</a></p>
+</CartaoConta>
+
+@code {
+    // Para onde voltar depois de entrar (por exemplo, ?voltar=reserva/finalizar).
+    [SupplyParameterFromQuery(Name = "voltar")] public string? Voltar { get; set; }
+
+    // "criada" quando se chega aqui depois de criar a conta (página Registar).
+    [SupplyParameterFromQuery(Name = "conta")] public string? Conta { get; set; }
+
+    private readonly EntrarDto dados = new();
+    private string? erro;
+    private bool aEnviar;
+
+    private async Task EntrarAsync()
+    {
+        aEnviar = true;
+        erro = null;
+
+        var resultado = await Sessao.EntrarAsync(dados);
+        aEnviar = false;
+
+        if (!resultado.Sucesso)
+        {
+            erro = resultado.Mensagem;
+            return;
+        }
+
+        Notificacoes.Sucesso("Sessão iniciada.");
+        Navegacao.NavigateTo(DestinoSeguro());
+    }
+
+    // Só endereços desta app (a mesma regra da Web).
+    private string DestinoSeguro() =>
+        string.IsNullOrEmpty(Voltar) || Voltar.Contains(':') || Voltar.StartsWith("//")
+            ? ""
+            : Voltar.TrimStart('/');
+}

@@ -2,29 +2,34 @@
    É um componente "de apresentação": recebe o hotel e desenha-o. Não fala com a API.
    Ao clicar, avisa a página (AoEscolher) e é a página que decide o que fazer:
    na Home, mostra os alojamentos desse hotel no 2.º friso.
-   O cartão "Todos" usa o id 0 (não existe na base de dados). *@
-<button type="button" class="cartao-hotel @(Selecionado ? "selecionado" : "")" @onclick="() => AoEscolher.InvokeAsync(Hotel)">
-    <span class="cartao-hotel-lupa">
-        <Icone Nome="lupa" Tamanho="18" Titulo="Ver os alojamentos" />
-    </span>
-    <span class="cartao-hotel-nome">@Hotel.Nome</span>
-    @if (Hotel.Id != 0)
+   O cartão "Todos" não é um hotel: tem o nome vazio. *@
+@* O ♡ fica por cima do cartão, e não lá dentro: em HTML, um botão não pode estar dentro de outro. *@
+<div class="cartao-hotel-moldura">
+    <button type="button" class="cartao-hotel @(Selecionado ? "selecionado" : "")" @onclick="() => AoEscolher.InvokeAsync(Hotel)">
+        <span class="cartao-hotel-lupa">
+            <Icone Nome="lupa" Tamanho="18" Titulo="Ver os alojamentos" />
+        </span>
+        <span class="cartao-hotel-nome">@(Hotel.Nome == "" ? "Todos" : Hotel.Nome)</span>
+        @if (Hotel.Nome != "")
+        {
+            <span class="cartao-hotel-sub">@Hotel.Categoria <Estrelas Numero="Hotel.Estrelas" /></span>
+        }
+        <span class="cartao-hotel-imagem">
+            <ImagemProduto Url="@Hotel.ImagemUrl" Alt="@Hotel.Nome" />
+        </span>
+    </button>
+    @if (Hotel.Nome != "")
     {
-        <span class="cartao-hotel-sub">@Hotel.Tipo · @Hotel.Cidade <Estrelas Numero="Hotel.Estrelas" /></span>
+        <div class="cartao-hotel-favorito"><BotaoFavorito Hotel="Hotel" /></div>
     }
-    <span class="cartao-hotel-imagem">
-        @* O cartão "Todos" não tem imagem: usa a da marca. *@
-        <ImagemProduto Imagem="Hotel.Imagem" Alt="@Hotel.Nome"
-                       PorOmissao="@(Hotel.Id == 0 ? Recursos.Marca.Banner : Recursos.SemImagem)" />
-    </span>
-</button>
+</div>
 
 @code {
-    [Parameter, EditorRequired] public EstabelecimentoDto Hotel { get; set; } = default!;
+    [Parameter, EditorRequired] public HotelDto Hotel { get; set; } = default!;
 
     // É o hotel escolhido neste momento? (fica com a moldura dourada)
     [Parameter] public bool Selecionado { get; set; }
 
     // EventCallback: a forma de um componente filho avisar o pai ("clicaram em mim").
-    [Parameter] public EventCallback<EstabelecimentoDto> AoEscolher { get; set; }
+    [Parameter] public EventCallback<HotelDto> AoEscolher { get; set; }
 }

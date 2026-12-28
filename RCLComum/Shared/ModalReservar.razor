@@ -1,0 +1,89 @@
+@using System.Globalization
+@* O modal do BotaoReservar: escolher quantas unidades (1 até às que existem) e confirmar.
+   Se a reserva já tiver alojamentos de OUTRO hotel, avisa e propõe começar uma reserva nova,
+   porque cada reserva é só de um hotel (regra do enunciado). *@
+@inject IReservaEstado Reserva
+@inject INotificacoes Notificacoes
+
+<Modal Titulo="@Alojamento.NomeCurto" Aberto="Aberto" AoFechar="AoFechar">
+    <ChildContent>
+        <div class="adicionar">
+            <div class="adicionar-imagem">
+                <ImagemProduto Url="@Alojamento.ImagemUrl" Alt="@Alojamento.NomeCurto" />
+            </div>
+            <div>
+                <p class="mb-1">@Alojamento.Hotel</p>
+                <p><Preco Valor="Alojamento.PrecoComDesconto" Unidade="noite" /></p>
+                <SeletorQuantidade @bind-Valor="quantidade" Maximo="Alojamento.Maximo" />
+                <p class="adicionar-subtotal">Por noite: @((Alojamento.PrecoComDesconto * quantidade).ToString("0.00", Portugues)) €</p>
+                <p class="small text-muted mb-0">Temos @Alojamento.Stock. As datas escolhem-se na página A minha reserva.</p>
+            </div>
+        </div>
+        @if (outroHotel is not null)
+        {
+            <div class="alert alert-warning mt-3 mb-0" role="alert">
+                A tua reserva é do <strong>@outroHotel</strong> e cada reserva é só de um hotel.
+                Se continuares, a reserva atual é apagada e começas uma nova aqui.
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (jaTem > 0)
+        {
+            <button type="button" class="btn btn-outline-danger me-auto" @onclick="RemoverAsync">Tirar da reserva</button>
+        }
+        <button type="button" class="btn btn-secondary" @onclick="AoFechar">Cancelar</button>
+        <button type="button" class="btn btn-primary" @onclick="ConfirmarAsync">
+            @(outroHotel is not null ? "Começar reserva nova" : jaTem > 0 ? "Atualizar" : "Juntar à reserva")
+        </button>
+    </Rodape>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public AlojamentoDto Alojamento { get; set; } = default!;
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback AoFechar { get; set; }
+
+    private static readonly CultureInfo Portugues = CultureInfo.GetCultureInfo("pt-PT");
+
+    private int quantidade = 1;
+    private int jaTem;
+    private string? outroHotel;
+    private bool estavaAberto;
+
+    // Cada vez que o modal ABRE: vê o que já está na reserva.
+    protected override void OnParametersSet()
+    {
+        if (Aberto && !estavaAberto)
+        {
+            jaTem = Reserva.QuantidadeDe(Alojamento.Id);
+            outroHotel = Reserva.OutroHotel(Alojamento);
+            quantidade = Math.Clamp(jaTem, 1, Math.Max(1, Alojamento.Maximo));
+        }
+        estavaAberto = Aberto;
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        // O cliente leu o aviso e quis trocar de hotel: esvazia a reserva antiga primeiro.
+        if (outroHotel is not null)
+            await Reserva.LimparAsync();
+
+        var resultado = await Reserva.DefinirAsync(Alojamento, quantidade);
+        if (!resultado.Sucesso)
+        {
+            Notificacoes.Erro(resultado.Mensagem!);
+            return;
+        }
+
+        Notificacoes.Sucesso($"{quantidade} × {Alojamento.NomeCurto} na tua reserva.");
+        await AoFechar.InvokeAsync();
+    }
+
+    private async Task RemoverAsync()
+    {
+        await Reserva.RemoverAsync(Alojamento.Id);
+        Notificacoes.Info($"{Alojamento.NomeCurto} saiu da reserva.");
+        await AoFechar.InvokeAsync();
+    }
+}

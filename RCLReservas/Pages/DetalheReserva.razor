@@ -1,0 +1,168 @@
+@page "/reservas/{Id:int}"
+@* Uma reserva do cliente: a estadia, os valores, o pagamento e o recibo.
+   O caminho: Pendente → o hotel confirma (na app de gestão) → o cliente paga aqui → Paga, com recibo.
+   O botão Pagar só aparece quando a reserva está confirmada (PodePagar, no ReservaDto).
+   Se o endereço tiver o Id da reserva de outro cliente, é a API que recusa. *@
+@attribute [Authorize]
+@inject IReservasApi ReservasApi
+@inject INotificacoes Notificacoes
+
+<PageTitle>@(reserva?.Referencia ?? "Reserva") · MyHotels</PageTitle>
+
+<Voltar Href="reservas" Texto="As minhas reservas" />
+
+@if (erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@erro</div>
+}
+
+@if (reserva is null && erro is null)
+{
+    <Carregando Texto="A carregar a reserva..." />
+}
+else if (reserva is not null)
+{
+    <h1>Reserva @reserva.Referencia <EtiquetaEstado Estado="reserva.Estado" /></h1>
+    <p class="text-muted">Feita a @Formatos.Quando(reserva.DataReserva)</p>
+
+    @if (Explicacao is not null)
+    {
+        <div class="alert alert-info" role="status">@Explicacao</div>
+    }
+
+    <div class="reserva-acoes">
+        @if (reserva.PodePagar)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => aEscolherPagamento = true">
+                Pagar @Formatos.Euros(reserva.Total)
+            </button>
+        }
+        @if (reserva.Estado == EstadoReserva.Pendente)
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick="CarregarAsync">Ver se já foi confirmada</button>
+        }
+    </div>
+
+    <div class="reserva-cartoes">
+        <section class="reserva-cartao">
+            <h2>Estadia</h2>
+            <strong>@reserva.Alojamento</strong>
+            <p class="reserva-dado"><span>Check-in</span>@Formatos.Dia(reserva.DataEntrada)</p>
+            <p class="reserva-dado"><span>Check-out</span>@Formatos.Dia(reserva.DataSaida)</p>
+            <p class="reserva-dado"><span>Duração</span>@Formatos.Noites(reserva.Noites)</p>
+            <p class="reserva-dado"><span>Unidades</span>@reserva.Quantidade</p>
+            <p class="reserva-dado"><span>Hóspedes</span>@reserva.NumeroHospedes</p>
+        </section>
+
+        <section class="reserva-cartao">
+            <h2>Valores</h2>
+            <p class="reserva-dado"><span>Por noite</span>@Formatos.Euros(reserva.PrecoNoite)</p>
+            @if (reserva.Desconto > 0)
+            {
+                <p class="reserva-dado"><span>Desconto</span>@reserva.Desconto.ToString("0")%</p>
+            }
+            <p class="reserva-dado"><span>Sem IVA</span>@Formatos.Euros(reserva.Subtotal)</p>
+            <p class="reserva-dado"><span>IVA (@reserva.TaxaIVA.ToString("0")%)</span>@Formatos.Euros(reserva.ValorIVA)</p>
+            <p class="reserva-dado fw-bold"><span>Total</span>@Formatos.Euros(reserva.Total)</p>
+        </section>
+
+        @if (reserva.Recibo is { } recibo)
+        {
+            <section class="reserva-cartao">
+                <h2>Recibo</h2>
+                <strong>@recibo.NumeroRecibo</strong>
+                @if (recibo.DataPagamento is DateTime data)
+                {
+                    <p class="reserva-dado"><span>Pago a</span>@Formatos.Quando(data)</p>
+                }
+                <p class="reserva-dado"><span>Método</span>@Formatos.Metodo(recibo.MetodoPagamento)</p>
+                <p class="reserva-dado"><span>Cliente</span>@recibo.NomeCliente</p>
+                <p class="reserva-dado"><span>NIF</span>@recibo.NIF</p>
+                <p class="reserva-dado"><span>Morada</span>@recibo.MoradaFaturacao</p>
+                <p class="reserva-dado"><span>Documentos</span>@(recibo.Expedido ? "Enviados" : "Por enviar")</p>
+            </section>
+        }
+    </div>
+}
+
+<Modal Titulo="Pagar a reserva" Aberto="aEscolherPagamento" AoFechar="() => aEscolherPagamento = false">
+    <EditForm Model="pagamento" OnValidSubmit="PagarAsync">
+        <DataAnnotationsValidator />
+        <p>Como queres pagar @Formatos.Euros(reserva?.Total ?? 0)?</p>
+
+        <InputRadioGroup @bind-Value="pagamento.Metodo">
+            @foreach (var metodo in Enum.GetValues<MetodoPagamento>())
+            {
+                <div class="form-check">
+                    <InputRadio Value="metodo" class="form-check-input" id="@($"metodo-{metodo}")" />
+                    <label class="form-check-label" for="@($"metodo-{metodo}")">@Formatos.Metodo(metodo)</label>
+                </div>
+            }
+        </InputRadioGroup>
+
+        @if (pagamento.Metodo == MetodoPagamento.CartaoCredito)
+        {
+            <label class="form-label mt-2" for="cartao">Número do cartão (de teste)</label>
+            <InputText id="cartao" @bind-Value="pagamento.NumeroCartao" class="form-control" inputmode="numeric" />
+            <ValidationMessage For="() => pagamento.NumeroCartao" class="text-danger" />
+        }
+
+        <p class="small text-muted mt-3">Pagamento simulado: não é cobrado dinheiro. Não escrevas um cartão verdadeiro.</p>
+        <button type="submit" class="btn btn-primary w-100">Pagar</button>
+    </EditForm>
+</Modal>
+
+@* Tapa a página enquanto o banco (simulado) responde. *@
+@if (aPagar)
+{
+    <div class="pagamento-loader" role="status" aria-live="polite">
+        <div class="pagamento-caixa">
+            <div class="spinner-border text-primary" aria-hidden="true"></div>
+            <p class="mt-3 mb-1">A processar o pagamento...</p>
+            <p class="small text-muted mb-0">Não feches esta página.</p>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private readonly PagamentoDto pagamento = new();
+    private ReservaDto? reserva;
+    private string? erro;
+    private bool aEscolherPagamento;
+    private bool aPagar;
+
+    // Uma frase simples sobre o que se passa agora com a reserva.
+    private string? Explicacao => reserva!.Estado switch
+    {
+        EstadoReserva.Pendente => "Recebemos a tua reserva. O hotel vai confirmá-la e depois podes pagar aqui.",
+        EstadoReserva.Confirmada => "O hotel confirmou a tua reserva. Falta só pagar.",
+        EstadoReserva.Rejeitada => "O hotel não conseguiu aceitar esta reserva.",
+        EstadoReserva.Paga => "Está tudo pago. Boa estadia!",
+        _ => null
+    };
+
+    protected override Task OnParametersSetAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => AplicarAsync(ReservasApi.ObterAsync(Id));
+
+    private async Task PagarAsync()
+    {
+        aEscolherPagamento = false;
+        aPagar = true;
+        if (await AplicarAsync(ReservasApi.PagarAsync(Id, pagamento)))
+            Notificacoes.Sucesso("Pagamento feito.");
+        aPagar = false;
+    }
+
+    // Ler e pagar devolvem os dois a reserva atualizada: tratam-se da mesma maneira.
+    private async Task<bool> AplicarAsync(Task<ResultadoApi<ReservaDto>> pedido)
+    {
+        var resultado = await pedido;
+        erro = resultado.Mensagem;   // null se correu bem
+        if (resultado.Sucesso)
+            reserva = resultado.Dados;
+        return resultado.Sucesso;
+    }
+}

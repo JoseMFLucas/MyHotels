@@ -1,0 +1,38 @@
+.reservas-filtros {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.75rem;
+    max-width: 36rem;
+    margin-bottom: 1rem;
+}
+
+.reservas-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+/* Cada reserva é uma linha clicável, com cinco colunas. */
+.reservas-linha {
+    display: grid;
+    grid-template-columns: 10rem 12rem 1fr 13rem 7rem;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0.75rem;
+    background-color: #fff;
+    color: var(--cor-texto);
+    text-decoration: none;
+}
+
+    .reservas-linha:hover {
+        color: var(--cor-texto);
+        outline: 2px solid var(--cor-primaria);
+    }
+
+@media (max-width: 900px) {
+    .reservas-linha {
+        grid-template-columns: 1fr auto;
+        gap: 0.35rem 1rem;
+    }
+}

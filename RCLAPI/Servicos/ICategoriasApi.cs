@@ -2,9 +2,12 @@ using RCLAPI.DTOs;
 
 namespace RCLAPI.Servicos;
 
-// O que as páginas podem pedir sobre categorias de alojamento.
+// As listas para os filtros da página Alojamentos.
 public interface ICategoriasApi
 {
-    // GET /api/categorias
+    // GET /api/Categorias: Hotel, Aparthotel, Pousada...
     Task<ResultadoApi<List<CategoriaDto>>> ObterTodasAsync();
+
+    // GET /api/lookups/tipos: as subcategorias (Quarto Duplo, Suite, Apartamento T1...).
+    Task<ResultadoApi<List<CategoriaDto>>> ObterTiposAsync();
 }

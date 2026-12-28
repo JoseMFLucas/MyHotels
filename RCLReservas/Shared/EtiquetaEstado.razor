@@ -1,0 +1,17 @@
+@* O estado de uma reserva numa etiqueta colorida.
+   Amarelo: à espera do hotel. Azul: confirmada, por pagar. Verde: paga. Vermelho: rejeitada. Cinzento: cancelada.
+   bg-* em vez de text-bg-*: o Bootstrap do template do .NET 8 é o 5.1, que ainda não tem as text-bg-*. *@
+<span class="badge @Cor">@Formatos.Estado(Estado)</span>
+
+@code {
+    [Parameter, EditorRequired] public EstadoReserva Estado { get; set; }
+
+    private string Cor => Estado switch
+    {
+        EstadoReserva.Pendente => "bg-warning text-dark",
+        EstadoReserva.Confirmada => "bg-info text-dark",
+        EstadoReserva.Paga or EstadoReserva.Concluida => "bg-success",
+        EstadoReserva.Rejeitada => "bg-danger",
+        _ => "bg-secondary"
+    };
+}

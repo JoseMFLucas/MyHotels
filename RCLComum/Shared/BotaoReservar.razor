@@ -1,0 +1,44 @@
+@* O botão de reservar um alojamento: abre o modal para escolher a quantidade.
+   Desligado se estiver esgotado; marcado se já estiver na reserva.
+   ComTexto: na página do alojamento é um botão grande "Reservar"; nos cartões é só o ícone. *@
+@implements IDisposable
+@inject IReservaEstado Reserva
+
+@if (ComTexto)
+{
+    <button type="button" class="btn btn-primary" disabled="@(!Alojamento.PodeReservar)" @onclick="() => aberto = true">
+        @(!Alojamento.PodeReservar ? "Indisponível" : naReserva ? "Mudar a quantidade" : "Reservar")
+    </button>
+}
+else
+{
+    <button type="button" class="botao-redondo botao-reservar @(naReserva ? "ativo" : "")"
+            title="@titulo" disabled="@(!Alojamento.PodeReservar)" @onclick="() => aberto = true">
+        <Icone Nome="carrinho" Titulo="Reservar" />
+    </button>
+}
+
+<ModalReservar Alojamento="Alojamento" Aberto="aberto" AoFechar="() => aberto = false" />
+
+@code {
+    [Parameter, EditorRequired] public AlojamentoDto Alojamento { get; set; } = default!;
+    [Parameter] public bool ComTexto { get; set; }
+
+    private bool aberto;
+
+    private bool naReserva => Reserva.QuantidadeDe(Alojamento.Id) > 0;
+
+    private string titulo => !Alojamento.PodeReservar ? "Indisponível"
+                           : naReserva ? "Já está na reserva: mudar a quantidade"
+                           : "Reservar";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Reserva.Mudou += Atualizar;
+        await Reserva.CarregarAsync();
+    }
+
+    private void Atualizar() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Reserva.Mudou -= Atualizar;
+}

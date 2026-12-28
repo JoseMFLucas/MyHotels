@@ -13,11 +13,11 @@
     @* O ícone do separador do browser: o logótipo do MyHotels (RCLComum). *@
     <link rel="icon" type="image/svg+xml" href="_content/RCLComum/images/marca/logotipo.svg" />
 
-    <HeadOutlet @rendermode="semPrerender" />
+    <HeadOutlet @rendermode="ModoDaPagina" />
 </head>
 
 <body>
-    <Routes @rendermode="semPrerender" />
+    <Routes @rendermode="ModoDaPagina" />
     <script src="_framework/blazor.web.js"></script>
 </body>
 
@@ -26,8 +26,17 @@
 @code {
     // Interatividade no servidor, como na ficha 7, mas SEM prerender.
     // Com prerender, cada página é desenhada duas vezes: uma no servidor, antes de haver
-    // ligação ao browser, e outra depois. Na primeira não se pode chamar JavaScript, e a
-    // A.6 vai usar o localStorage do browser (favoritos e reserva de quem ainda não tem conta).
+    // ligação ao browser, e outra depois. Na primeira não se pode chamar JavaScript, e os
+    // favoritos e a reserva em preparação estão no localStorage do browser.
     // Sem prerender, a página só é desenhada quando o browser já está ligado.
     private static readonly IComponentRenderMode semPrerender = new InteractiveServerRenderMode(prerender: false);
+
+    // O pedido HTTP que está a ser respondido (aqui há sempre: o App.razor nunca é interativo).
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    // Todas as páginas são interativas, menos a Entrar: essa tem de responder a um POST normal para
+    // poder criar o cookie (ver Conta/Entrar.razor). null quer dizer "sem interatividade".
+    // É o mesmo que a app de gestão faz com as páginas /Account.
+    private IComponentRenderMode? ModoDaPagina =>
+        HttpContext.Request.Path.StartsWithSegments("/conta/entrar") ? null : semPrerender;
 }

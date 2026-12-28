@@ -1,7 +1,7 @@
 @page "/alojamento/{Id:int}"
 @* O detalhe de um alojamento: imagem grande, descrição, preço por noite, características
    e quantos há disponíveis (o enunciado: "têm de ser mostradas as respectivas características").
-   O botão "Reservar" chega na A.6. *@
+   O botão Reservar abre o modal da quantidade (BotaoReservar, na RCLComum). *@
 @inject IAlojamentosApi AlojamentosApi
 
 <PageTitle>@(alojamento?.Nome ?? "Alojamento") · MyHotels</PageTitle>
@@ -20,48 +20,52 @@ else
 {
     <article class="produto">
         <div class="produto-imagem">
-            <ImagemProduto Imagem="alojamento.Imagem" Alt="@alojamento.Nome" />
+            <ImagemProduto Url="@alojamento.ImagemUrl" Alt="@alojamento.NomeCurto" />
         </div>
 
         <div class="produto-texto">
-            <h1>@alojamento.Nome</h1>
-            <p class="produto-preco"><Preco Valor="alojamento.PrecoNoite" Unidade="noite" /></p>
+            <h1>@alojamento.NomeCurto <Estrelas Numero="alojamento.Estrelas" /></h1>
+            <p class="produto-preco"><Preco Valor="alojamento.PrecoComDesconto" Unidade="noite" /></p>
             <p>@alojamento.Descricao</p>
 
             <dl class="produto-dados">
                 <dt>Hotel</dt>
-                <dd><a href="alojamentos/@alojamento.Estabelecimento.Id">@alojamento.Estabelecimento.Nome</a></dd>
+                <dd><a href="alojamentos?hotel=@Uri.EscapeDataString(alojamento.Hotel)">@alojamento.Hotel</a></dd>
                 <dt>Categoria</dt>
-                <dd>@alojamento.Categoria.Nome</dd>
+                <dd>@alojamento.Categoria</dd>
+                <dt>Tipo</dt>
+                <dd>@alojamento.TipoAlojamento</dd>
                 <dt>Lotação</dt>
-                <dd>até @alojamento.LotacaoMax @(alojamento.LotacaoMax == 1 ? "pessoa" : "pessoas")</dd>
-                <dt>Quartos</dt>
-                <dd>@alojamento.NumeroQuartos</dd>
-                <dt>Área</dt>
-                <dd>@alojamento.AreaM2 m²</dd>
+                <dd>até @alojamento.Capacidade @(alojamento.Capacidade == 1 ? "pessoa" : "pessoas")</dd>
+                <dt>Morada</dt>
+                <dd>@alojamento.Morada</dd>
                 <dt>Disponibilidade</dt>
                 <dd>
-                    @if (alojamento.Disponivel)
+                    @if (alojamento.PodeReservar)
                     {
-                        <span>@alojamento.Quantidade @(alojamento.Quantidade == 1 ? "disponível" : "disponíveis")</span>
+                        <span>@alojamento.Stock @(alojamento.Stock == 1 ? "disponível" : "disponíveis")</span>
                     }
                     else
                     {
-                        <span class="text-danger fw-bold">Esgotado</span>
+                        <span class="text-danger fw-bold">Indisponível de momento</span>
                     }
                 </dd>
             </dl>
 
-            @if (alojamento.Caracteristicas.Count > 0)
-            {
-                <h2 class="h5 mt-3">Características</h2>
-                <ul class="etiquetas">
-                    @foreach (var c in alojamento.Caracteristicas)
-                    {
-                        <li>@c</li>
-                    }
-                </ul>
-            }
+            <h2 class="h5 mt-3">Características</h2>
+            <ul class="etiquetas">
+                <li>@alojamento.ModoDisponibilizacao</li>
+                <li>@(alojamento.CancelamentoGratuito ? "Cancelamento gratuito" : "Sem cancelamento gratuito")</li>
+                @if (alojamento.Desconto > 0)
+                {
+                    <li>@alojamento.Desconto.ToString("0")% de desconto incluído</li>
+                }
+            </ul>
+
+            <div class="produto-botoes">
+                <BotaoReservar Alojamento="alojamento" ComTexto="true" />
+                <a class="btn btn-outline-secondary" href="reserva">Ver a minha reserva</a>
+            </div>
         </div>
     </article>
 }
@@ -83,6 +87,6 @@ else
         if (resultado.Sucesso)
             alojamento = resultado.Dados;
         else
-            erro = resultado.Mensagem;   // por exemplo: "Este alojamento já não existe."
+            erro = resultado.Mensagem;   // por exemplo: "Não encontrámos o que procuravas."
     }
 }

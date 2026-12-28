@@ -4,14 +4,20 @@
             typeof(RCLAlojamentos._Imports).Assembly,
             typeof(RCLReservas._Imports).Assembly }">
     <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)" />
+        @* AuthorizeRouteView em vez de RouteView: faz o mesmo e ainda respeita o @attribute [Authorize]
+           das páginas. Sem sessão, mostra o NotAuthorized, que manda para a página Entrar. *@
+        <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                <IrParaEntrar />
+            </NotAuthorized>
+        </AuthorizeRouteView>
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
-    @* Um endereço que nenhuma página tem (por exemplo, "Entrar" antes do login existir). *@
+    @* Um endereço que nenhuma página tem (por exemplo, um link mal escrito). *@
     <NotFound>
         <LayoutView Layout="@typeof(Layout.MainLayout)">
             <h1>Página não encontrada</h1>
-            <p>Ainda não há nada neste endereço. <a href="">Voltar ao início</a></p>
+            <p>Não há nada neste endereço. <a href="">Voltar ao início</a></p>
         </LayoutView>
     </NotFound>
 </Router>

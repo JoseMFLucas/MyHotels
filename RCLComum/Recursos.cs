@@ -1,3 +1,5 @@
+using RCLAPI;
+
 namespace RCLComum;
 
 // Os caminhos de todas as imagens do MyHotels, num só sítio.
@@ -11,6 +13,14 @@ public static class Recursos
 
     // A imagem que aparece quando um hotel ou um alojamento não tem imagem.
     public const string SemImagem = Pasta + "sem-imagem.svg";
+
+    // O endereço completo de uma imagem de um alojamento.
+    // A API manda um caminho curto ("img/alojamento-01.svg"); o ficheiro está na app de gestão.
+    // Os que começam por _content (os de demonstração) vêm com a própria app: ficam como estão.
+    public static string Imagem(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? SemImagem
+        : url.StartsWith("_content/") || url.StartsWith("http") ? url
+        : AppConfig.ImagensUrl + url.TrimStart('/');
 
     // As imagens da marca.
     public static class Marca

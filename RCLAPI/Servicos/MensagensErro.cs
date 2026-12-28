@@ -9,7 +9,7 @@ public static class MensagensErro
     public const string SemResposta = "SEM_RESPOSTA";
     public const string RespostaInvalida = "RESPOSTA_INVALIDA";
 
-    // Os códigos que merecem uma frase nossa. Os que não estão aqui usam o "detail" da API
+    // Os códigos que merecem uma frase nossa. Os que não estão aqui usam a "mensagem" da API
     // ou, em último caso, a frase genérica.
     private static readonly Dictionary<string, string> Frases = new()
     {
@@ -17,21 +17,19 @@ public static class MensagensErro
         [SemResposta] = "O MyHotels está a demorar a responder. Tenta outra vez daqui a pouco.",
         [RespostaInvalida] = "O MyHotels respondeu de forma inesperada. Tenta outra vez.",
         ["NAO_AUTENTICADO"] = "A sessão terminou. Entra outra vez.",
-        ["SEM_PERMISSAO"] = "Não tens permissão para fazer isto.",
+        ["NAO_AUTORIZADO"] = "Não tens permissão para fazer isto.",
         ["NAO_ENCONTRADO"] = "Não encontrámos o que procuravas.",
-        ["ALOJAMENTO_NAO_ENCONTRADO"] = "Este alojamento já não existe.",
-        ["ESTABELECIMENTO_NAO_ENCONTRADO"] = "Este hotel já não existe.",
         ["ERRO_INTERNO"] = "Aconteceu um erro no MyHotels. Tenta outra vez daqui a pouco."
     };
 
     private const string Generica = "Não foi possível concluir o pedido. Tenta outra vez.";
 
-    // A frase para um código. detalheDaApi: o "detail" que a API mandou (pode ser null).
-    public static string Traduzir(string codigo, string? detalheDaApi = null)
+    // A frase para um código. mensagemDaApi: a que a API mandou (pode ser null).
+    public static string Traduzir(string codigo, string? mensagemDaApi = null)
     {
         if (Frases.TryGetValue(codigo, out var frase))
             return frase;
 
-        return string.IsNullOrWhiteSpace(detalheDaApi) ? Generica : detalheDaApi;
+        return string.IsNullOrWhiteSpace(mensagemDaApi) ? Generica : mensagemDaApi;
     }
 }

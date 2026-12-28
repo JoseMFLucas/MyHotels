@@ -1,8 +1,6 @@
 @page "/alojamentos"
-@page "/alojamentos/{EstabelecimentoId:int}"
-@* Os alojamentos de um hotel (ou de todos), em grelha, com um filtro por categoria.
-   /alojamentos e /alojamentos/0 mostram todos. *@
-@inject IEstabelecimentosApi HoteisApi
+@* Os alojamentos em grelha: de um hotel (/alojamentos?hotel=Hotel%20Baixa) ou de todos,
+   com filtros por categoria, por tipo (a subcategoria) e por preço. *@
 @inject IAlojamentosApi AlojamentosApi
 @inject ICategoriasApi CategoriasApi
 
@@ -11,34 +9,53 @@
 <Voltar />
 <h1>@titulo</h1>
 
-@if (hotel is not null)
-{
-    <p><Estrelas Numero="hotel.Estrelas" /> · @hotel.Tipo em @hotel.Cidade</p>
-    <p>@hotel.Descricao</p>
-}
-
 @if (erro is not null)
 {
     <div class="alert alert-danger" role="alert">@erro</div>
 }
-else if (lista is null)
+else if (todos is null)
 {
     <Carregando Texto="A carregar os alojamentos..." />
 }
 else
 {
-    @* O filtro por categoria: botões; o escolhido fica azul. 0 = todas. *@
-    <div class="d-flex flex-wrap gap-2 mb-3">
-        <button class="btn btn-sm @(categoriaId == 0 ? "btn-primary" : "btn-outline-primary")" @onclick="() => categoriaId = 0">Todas</button>
-        @foreach (var c in categorias)
-        {
-            <button class="btn btn-sm @(categoriaId == c.Id ? "btn-primary" : "btn-outline-primary")" @onclick="() => categoriaId = c.Id">@c.Nome</button>
-        }
+    @* Três caixas de filtro. 0 quer dizer "todos". *@
+    <div class="row g-2 mb-3">
+        <div class="col-sm-4">
+            <label class="form-label" for="categoria">Categoria</label>
+            <select id="categoria" class="form-select" @bind="categoriaId">
+                <option value="0">Todas</option>
+                @foreach (var c in categorias)
+                {
+                    <option value="@c.Id">@c.Nome</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-4">
+            <label class="form-label" for="tipo">Tipo de alojamento</label>
+            <select id="tipo" class="form-select" @bind="tipoId">
+                <option value="0">Todos</option>
+                @foreach (var t in tipos)
+                {
+                    <option value="@t.Id">@t.Nome</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-4">
+            <label class="form-label" for="preco">Preço por noite</label>
+            <select id="preco" class="form-select" @bind="precoMaximo">
+                <option value="0">Qualquer</option>
+                <option value="75">até 75 €</option>
+                <option value="100">até 100 €</option>
+                <option value="150">até 150 €</option>
+                <option value="200">até 200 €</option>
+            </select>
+        </div>
     </div>
 
     @if (Filtrados.Count == 0)
     {
-        <p>Não há alojamentos desta categoria aqui.</p>
+        <p>Não há alojamentos com estes filtros.</p>
     }
     else
     {
@@ -52,52 +69,37 @@ else
 }
 
 @code {
-    // Vem do endereço: /alojamentos/2 → 2. Sem número (/alojamentos) fica 0.
-    [Parameter] public int EstabelecimentoId { get; set; }
+    // Vem do endereço: ?hotel=Hotel%20Baixa → "Hotel Baixa". Sem ele, mostram-se todos.
+    [SupplyParameterFromQuery(Name = "hotel")] public string? Hotel { get; set; }
 
-    private EstabelecimentoDto? hotel;
-    private List<AlojamentoDto>? lista;
+    private List<AlojamentoDto>? todos;
     private List<CategoriaDto> categorias = [];
-    private int categoriaId;          // a categoria escolhida no filtro (0 = todas)
-    private string titulo = "Alojamentos";
+    private List<CategoriaDto> tipos = [];
+    private int categoriaId;
+    private int tipoId;
+    private int precoMaximo;
     private string? erro;
 
-    // A lista que se vê: a do hotel, filtrada pela categoria escolhida (LINQ).
-    private List<AlojamentoDto> Filtrados =>
-        lista!.Where(a => categoriaId == 0 || a.Categoria.Id == categoriaId).ToList();
+    private string titulo => string.IsNullOrEmpty(Hotel) ? "Todos os alojamentos" : Hotel;
 
-    // OnParametersSetAsync, e não OnInitializedAsync: ao passar de /alojamentos/1 para /alojamentos/2
-    // o Blazor reutiliza esta página e só muda o parâmetro. O OnParametersSetAsync corre sempre que muda.
-    protected override async Task OnParametersSetAsync()
+    // A lista que se vê: cada Where deixa passar tudo se o filtro dele não estiver escolhido.
+    private List<AlojamentoDto> Filtrados => todos!
+        .Where(a => string.IsNullOrEmpty(Hotel) || a.Hotel == Hotel)
+        .Where(a => categoriaId == 0 || a.CategoriaId == categoriaId)
+        .Where(a => tipoId == 0 || a.TipoAlojamentoId == tipoId)
+        .Where(a => precoMaximo == 0 || a.PrecoComDesconto <= precoMaximo)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
     {
-        lista = null;
-        hotel = null;
-        erro = null;
-        categoriaId = 0;
+        // Se uma destas listas falhar, a caixa de filtro fica só com "Todos": não é razão para parar a página.
+        categorias = (await CategoriasApi.ObterTodasAsync()).Dados ?? [];
+        tipos = (await CategoriasApi.ObterTiposAsync()).Dados ?? [];
 
-        var rCategorias = await CategoriasApi.ObterTodasAsync();
-        categorias = rCategorias.Dados ?? [];
-
-        if (EstabelecimentoId == 0)
-        {
-            titulo = "Todos os alojamentos";
-            var r = await AlojamentosApi.ObterTodosAsync();
-            if (r.Sucesso) lista = r.Dados; else erro = r.Mensagem;
-            return;
-        }
-
-        var rHotel = await HoteisApi.ObterAsync(EstabelecimentoId);
-        if (!rHotel.Sucesso)
-        {
-            titulo = "Alojamentos";
-            erro = rHotel.Mensagem;
-            return;
-        }
-
-        hotel = rHotel.Dados!;
-        titulo = hotel.Nome;
-
-        var rAlojamentos = await HoteisApi.ObterAlojamentosAsync(EstabelecimentoId);
-        if (rAlojamentos.Sucesso) lista = rAlojamentos.Dados; else erro = rAlojamentos.Mensagem;
+        var resultado = await AlojamentosApi.ObterTodosAsync();
+        if (resultado.Sucesso)
+            todos = resultado.Dados;
+        else
+            erro = resultado.Mensagem;
     }
 }
