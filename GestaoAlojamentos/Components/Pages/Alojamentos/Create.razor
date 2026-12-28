@@ -16,7 +16,8 @@
 
     <div class="campo">
         <label for="nome">Nome *</label>
-        <InputText id="nome" @bind-Value="_modelo.Nome" class="entrada" />
+        <InputText id="nome" @bind-Value="_modelo.Nome" class="entrada" placeholder="Hotel Alfa - Quarto Duplo" />
+        <small>Primeiro o hotel, depois um hífen com espaços, depois o alojamento.</small>
         <ValidationMessage For="() => _modelo.Nome" />
     </div>
 
@@ -108,6 +109,11 @@
     </div>
 
     <div class="campo campo-caixa">
+        <InputCheckbox id="disponivel" @bind-Value="_modelo.DisponivelParaReserva" />
+        <label for="disponivel">Disponível para reserva</label>
+    </div>
+
+    <div class="campo campo-caixa">
         <InputCheckbox id="destaque" @bind-Value="_modelo.EmDestaque" />
         <label for="destaque">Em destaque</label>
     </div>
@@ -141,7 +147,12 @@
         _categorias = await contexto.Categorias.OrderBy(c => c.Nome).ToListAsync();
         _tipos = await contexto.TiposAlojamento.OrderBy(t => t.Nome).ToListAsync();
         _modos = await contexto.ModosDisponibilizacao.OrderBy(m => m.Nome).ToListAsync();
-        _moradas = await contexto.Moradas.OrderBy(m => m.Localidade).ToListAsync();
+        // Cada morada serve um só alojamento (relação 1-para-1): só se mostram as livres.
+        // As moradas de faturação dos clientes também ficam de fora.
+        _moradas = await contexto.Moradas
+            .Where(m => m.Alojamento == null && !contexto.Users.Any(u => u.MoradaId == m.Id))
+            .OrderBy(m => m.Localidade)
+            .ToListAsync();
     }
 
     private async Task EscolheImagem(InputFileChangeEventArgs e)
@@ -154,6 +165,15 @@
 
     private async Task GravaAsync()
     {
+        // O hotel vem antes do travessão no nome (ver Alojamento.Hotel).
+        _modelo.Nome = _modelo.Nome.Replace(" - ", " — ").Trim();
+
+        if (!_modelo.Nome.Contains(" — "))
+        {
+            Mensagens.MostraErro("O nome tem de ter o hotel e o alojamento: Hotel Alfa - Quarto Duplo.");
+            return;
+        }
+
         await using var contexto = await Fabrica.CreateDbContextAsync();
 
         contexto.Alojamentos.Add(_modelo);

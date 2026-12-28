@@ -25,6 +25,10 @@ namespace RESTfulAPI.Entities
         [Display(Name = "Ícone (imagem)")]
         public string? ImagemUrl { get; set; }
 
+        /// <summary>Uma categoria inativa, e os alojamentos dela, não aparecem ao cliente.</summary>
+        [Display(Name = "Ativa")]
+        public bool Ativo { get; set; } = true;
+
         // Relação: uma Categoria tem muitos Alojamentos.
         public ICollection<Alojamento> Alojamentos { get; set; } = new List<Alojamento>();
     }

@@ -18,19 +18,32 @@ public class ReservasFalsas(ISessaoUtilizador sessao) : IReservasApi
 
         lock (DadosFalsos.Trinco)
         {
-            var alojamento = DadosFalsos.Alojamentos.FirstOrDefault(a => a.Id == dados.AlojamentoId);
-            if (alojamento is null)
-                return Falha("NAO_ENCONTRADO");
+            if (dados.Itens.Count == 0)
+                return Falha("DADOS_INVALIDOS", "Escolhe pelo menos um alojamento.");
             if (dados.DataSaida <= dados.DataEntrada || dados.DataEntrada < DateTime.Today)
                 return Falha("DADOS_INVALIDOS", "As datas não são válidas.");
-            if (dados.Quantidade < 1 || dados.Quantidade > alojamento.Maximo)
-                return Falha("SEM_STOCK", $"Só existem {alojamento.Stock} unidades disponíveis deste alojamento.");
-            if (dados.NumeroHospedes < 1 || dados.NumeroHospedes > alojamento.Capacidade * dados.Quantidade)
-                return Falha("REGRA_NEGOCIO", $"A capacidade máxima é de {alojamento.Capacidade * dados.Quantidade} hóspedes.");
+
+            var noites = (dados.DataSaida - dados.DataEntrada).Days;
+            var itens = new List<ItemReserva>();
+
+            foreach (var linha in dados.Itens)
+            {
+                var alojamento = DadosFalsos.Alojamentos.FirstOrDefault(a => a.Id == linha.AlojamentoId);
+                if (alojamento is null)
+                    return Falha("NAO_ENCONTRADO");
+                if (itens.Count > 0 && itens[0].Alojamento.Hotel != alojamento.Hotel)
+                    return Falha("REGRA_NEGOCIO", "Uma reserva só pode ter alojamentos do mesmo hotel.");
+                if (linha.Quantidade < 1 || linha.Quantidade > alojamento.Maximo)
+                    return Falha("SEM_STOCK", $"Só existem {alojamento.Stock} unidades disponíveis de {alojamento.NomeCurto}.");
+                itens.Add(new ItemReserva(alojamento, linha.Quantidade));
+            }
+
+            var lotacao = itens.Sum(i => i.Lotacao);
+            if (dados.NumeroHospedes < 1 || dados.NumeroHospedes > lotacao)
+                return Falha("REGRA_NEGOCIO", $"A capacidade máxima é de {lotacao} hóspedes.");
 
             // O total já tem o IVA de 6% (alojamento): aqui só se separa.
-            var noites = (dados.DataSaida - dados.DataEntrada).Days;
-            var total = new ItemReserva(alojamento, dados.Quantidade).Valor(noites);
+            var total = itens.Sum(i => i.Valor(noites));
             var subtotal = Math.Round(total / 1.06m, 2);
             var id = DadosFalsos.Reservas.Count + 1;
 
@@ -39,15 +52,20 @@ public class ReservasFalsas(ISessaoUtilizador sessao) : IReservasApi
                 Id = id,
                 Referencia = $"MH-{DateTime.Now.Year}-{id:000000}",
                 DataReserva = DateTime.Now,
-                AlojamentoId = alojamento.Id,
-                Alojamento = alojamento.Nome,
+                Hotel = itens[0].Alojamento.Hotel,
+                Itens = itens.Select(i => new ItemReservaDto
+                {
+                    AlojamentoId = i.Alojamento.Id,
+                    Alojamento = i.Alojamento.Nome,
+                    Quantidade = i.Quantidade,
+                    PrecoNoite = i.Alojamento.PrecoNoite,
+                    Desconto = i.Alojamento.Desconto,
+                    Total = i.Valor(noites)
+                }).ToList(),
                 DataEntrada = dados.DataEntrada,
                 DataSaida = dados.DataSaida,
                 Noites = noites,
-                Quantidade = dados.Quantidade,
                 NumeroHospedes = dados.NumeroHospedes,
-                PrecoNoite = alojamento.PrecoNoite,
-                Desconto = alojamento.Desconto,
                 Subtotal = subtotal,
                 TaxaIVA = 6,
                 ValorIVA = total - subtotal,
@@ -55,7 +73,10 @@ public class ReservasFalsas(ISessaoUtilizador sessao) : IReservasApi
                 Estado = EstadoReserva.Pendente
             };
 
-            alojamento.Stock -= dados.Quantidade;
+            // O stock só desce no fim, quando já se sabe que está tudo bem.
+            foreach (var item in itens)
+                item.Alojamento.Stock -= item.Quantidade;
+
             DadosFalsos.Reservas.Add((conta, reserva));
             return ResultadoApi<ReservaDto>.Ok(reserva);
         }

@@ -24,11 +24,28 @@ public enum MetodoPagamento
     DinheiroNaRececao = 4
 }
 
-// O pedido para criar uma reserva (POST /api/Reservas): um alojamento, em N unidades.
+// O pedido para criar uma reserva (POST /api/Reservas): os alojamentos, todos do mesmo hotel,
+// e quantas unidades de cada um.
 // Não leva preços nem o cliente: os preços são os da base de dados e o cliente é o do token.
 // Se fossem no pedido, alguém podia reservar uma suite por 1 €, ou em nome de outra pessoa.
-public record CriarReservaDto(int AlojamentoId, DateTime DataEntrada, DateTime DataSaida,
-    int Quantidade, int NumeroHospedes, string? Observacoes);
+public record CriarReservaDto(List<CriarItemDto> Itens, DateTime DataEntrada, DateTime DataSaida,
+    int NumeroHospedes, string? Observacoes);
+
+public record CriarItemDto(int AlojamentoId, int Quantidade);
+
+// Um alojamento dentro de uma reserva já feita, com o preço que tinha nesse momento.
+public class ItemReservaDto
+{
+    public int AlojamentoId { get; set; }
+    public string Alojamento { get; set; } = "";
+    public int Quantidade { get; set; }
+    public decimal PrecoNoite { get; set; }
+    public decimal Desconto { get; set; }
+    public decimal Total { get; set; }
+
+    // Só o nome do quarto: o do hotel já está na reserva.
+    public string NomeCurto => Alojamento.Split(" — ")[^1].Trim();
+}
 
 // Uma reserva já feita (GET /api/Reservas/minhas e GET /api/Reservas/{id}).
 public class ReservaDto
@@ -39,18 +56,15 @@ public class ReservaDto
     public string Referencia { get; set; } = "";
     public DateTime DataReserva { get; set; }
 
-    public int AlojamentoId { get; set; }
-    public string Alojamento { get; set; } = "";
+    public string Hotel { get; set; } = "";
+    public List<ItemReservaDto> Itens { get; set; } = [];
 
     public DateTime DataEntrada { get; set; }
     public DateTime DataSaida { get; set; }
     public int Noites { get; set; }
-    public int Quantidade { get; set; }
     public int NumeroHospedes { get; set; }
 
     // Os valores ficam guardados na reserva: se o preço do quarto mudar amanhã, esta não muda.
-    public decimal PrecoNoite { get; set; }
-    public decimal Desconto { get; set; }
     public decimal Subtotal { get; set; }
     public decimal TaxaIVA { get; set; }
     public decimal ValorIVA { get; set; }

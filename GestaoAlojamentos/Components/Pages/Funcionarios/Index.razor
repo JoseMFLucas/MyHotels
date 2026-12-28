@@ -1,0 +1,133 @@
+@page "/funcionarios"
+@* Só o Admin entra aqui (enunciado, 8.B): é ele que atribui e retira o perfil
+   Funcionário. Quem se regista na gestão aparece aqui sem perfil, à espera. *@
+@attribute [Authorize(Roles = "Admin")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+@inject IUtilizadoresService Utilizadores
+@inject AuthenticationStateProvider EstadoAutenticacao
+
+<PageTitle>Funcionários — MyHotels</PageTitle>
+
+<h1>Funcionários</h1>
+<p class="subtitulo">
+    Quem se regista nesta aplicação fica <strong>sem perfil</strong> e não consegue entrar
+    até um administrador lhe atribuir o perfil de Funcionário.
+</p>
+
+<div class="filtros">
+    <div class="campo">
+        <label for="f-texto">Procurar</label>
+        <input id="f-texto" class="entrada" placeholder="Nome ou email" @bind="_texto" @bind:after="CarregaAsync" />
+    </div>
+</div>
+
+<table class="tabela">
+    <thead>
+        <tr>
+            <th>Nome</th>
+            <th>Email</th>
+            <th>Registo</th>
+            <th>Perfil</th>
+            <th>Estado</th>
+            <th class="col-acoes">Ações</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var u in _utilizadores)
+        {
+            <tr>
+                <td><strong>@u.NomeCompleto</strong></td>
+                <td>@u.Email</td>
+                <td>@u.DataRegisto.ToString("dd/MM/yyyy")</td>
+                <td>@(_admins.Contains(u.Id) ? "Administrador" : _funcionarios.Contains(u.Id) ? "Funcionário" : "Sem perfil")</td>
+                <td>
+                    <span class="etiqueta @(Bloqueado(u) ? "etiqueta-apagada" : "etiqueta-ativa")">
+                        @(Bloqueado(u) ? "Inativo" : "Ativo")
+                    </span>
+                </td>
+                <td class="col-acoes">
+                    @if (u.Id == _euId)
+                    {
+                        <span>É a sua conta</span>
+                    }
+                    else if (!_admins.Contains(u.Id))
+                    {
+                        <button type="button" class="botao botao-cheio botao-pequeno" @onclick="() => AlternaPerfilAsync(u)">
+                            @(_funcionarios.Contains(u.Id) ? "Retirar perfil" : "Atribuir perfil")
+                        </button>
+                        <button type="button" class="botao botao-claro botao-pequeno" @onclick="() => AlternaBloqueioAsync(u)">
+                            @(Bloqueado(u) ? "Ativar" : "Desativar")
+                        </button>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<ApplicationUser> _utilizadores = new();
+    private HashSet<string> _admins = new();
+    private HashSet<string> _funcionarios = new();
+    private string? _euId;
+    private string? _texto;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var estado = await EstadoAutenticacao.GetAuthenticationStateAsync();
+        _euId = estado.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        await CarregaAsync();
+    }
+
+    private async Task CarregaAsync()
+    {
+        _admins = await Utilizadores.IdsComPerfilAsync("Admin");
+        _funcionarios = await Utilizadores.IdsComPerfilAsync("Funcionario");
+
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        // Os clientes têm NIF e gerem-se na página Clientes.
+        var consulta = contexto.Users.Where(u => u.NIF == null);
+
+        if (!string.IsNullOrWhiteSpace(_texto))
+        {
+            var texto = _texto.Trim();
+            consulta = consulta.Where(u => u.NomeCompleto.Contains(texto) || u.Email!.Contains(texto));
+        }
+
+        _utilizadores = await consulta.OrderBy(u => u.NomeCompleto).ToListAsync();
+    }
+
+    private static bool Bloqueado(ApplicationUser u) => u.LockoutEnd > DateTimeOffset.Now;
+
+    private async Task AlternaPerfilAsync(ApplicationUser u)
+    {
+        var atribuir = !_funcionarios.Contains(u.Id);
+        await MostraAsync(await Utilizadores.MudaPerfilAsync(u.Id, "Funcionario", atribuir),
+            atribuir ? $"«{u.NomeCompleto}» passou a ser Funcionário."
+                     : $"«{u.NomeCompleto}» deixou de ser Funcionário.");
+    }
+
+    private async Task AlternaBloqueioAsync(ApplicationUser u)
+    {
+        var bloquear = !Bloqueado(u);
+        await MostraAsync(await Utilizadores.MudaBloqueioAsync(u.Id, bloquear),
+            bloquear ? $"Conta de «{u.NomeCompleto}» desativada."
+                     : $"Conta de «{u.NomeCompleto}» ativada.");
+    }
+
+    private async Task MostraAsync(string? erro, string sucesso)
+    {
+        if (erro is null)
+        {
+            Mensagens.MostraSucesso(sucesso);
+        }
+        else
+        {
+            Mensagens.MostraErro(erro);
+        }
+
+        await CarregaAsync();
+    }
+}

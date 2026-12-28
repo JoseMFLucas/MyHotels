@@ -57,6 +57,7 @@ namespace RESTfulAPI.Controllers
 
         /// <summary>Cria uma reserva para o cliente autenticado.</summary>
         [HttpPost]
+        [Authorize(Roles = "Cliente")]
         [ProducesResponseType(typeof(ReservaDTO), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(Erros.ErroResposta), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(Erros.ErroResposta), StatusCodes.Status409Conflict)]
@@ -72,6 +73,7 @@ namespace RESTfulAPI.Controllers
         /// serve só para validar o formato.
         /// </summary>
         [HttpPost("{id:int}/pagar")]
+        [Authorize(Roles = "Cliente")]
         [ProducesResponseType(typeof(ReservaDTO), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(Erros.ErroResposta), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(Erros.ErroResposta), StatusCodes.Status403Forbidden)]

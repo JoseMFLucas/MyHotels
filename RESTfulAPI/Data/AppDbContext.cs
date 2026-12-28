@@ -23,6 +23,7 @@ namespace RESTfulAPI.Data
         public DbSet<Alojamento> Alojamentos { get; set; }
         public DbSet<Morada> Moradas { get; set; }
         public DbSet<Reserva> Reservas { get; set; }
+        public DbSet<ItemReserva> ItensReserva { get; set; }
         public DbSet<Recibo> Recibos { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
@@ -61,9 +62,19 @@ namespace RESTfulAPI.Data
                 .HasOne(u => u.Morada).WithMany()
                 .HasForeignKey(u => u.MoradaId).OnDelete(DeleteBehavior.Restrict);
 
-            builder.Entity<Reserva>()
-                .HasOne(r => r.Alojamento).WithMany(a => a.Reservas)
-                .HasForeignKey(r => r.AlojamentoId).OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<ItemReserva>()
+                .HasOne(i => i.Reserva).WithMany(r => r.Itens)
+                .HasForeignKey(i => i.ReservaId).OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<ItemReserva>()
+                .HasOne(i => i.Alojamento).WithMany(a => a.ItensReserva)
+                .HasForeignKey(i => i.AlojamentoId).OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<ItemReserva>()
+                .HasIndex(i => new { i.ReservaId, i.AlojamentoId }).IsUnique();
+
+            builder.Entity<Categoria>()
+                .Property(c => c.Ativo).HasDefaultValue(true).HasSentinel(true);
 
             builder.Entity<Recibo>()
                 .HasOne(r => r.Reserva).WithOne(v => v.Recibo)

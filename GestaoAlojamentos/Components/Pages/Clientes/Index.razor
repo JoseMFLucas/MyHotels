@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = "Admin,Funcionario")]
 @inject IDbContextFactory<ApplicationDbContext> Fabrica
 @inject IMensagensService Mensagens
+@inject IUtilizadoresService Utilizadores
 
 <PageTitle>Clientes — MyHotels</PageTitle>
 
@@ -9,7 +10,23 @@
 <p class="subtitulo">
     Quem se regista na aplicação MyHotels fica <strong>Pendente</strong> até ser
     aprovado aqui. Um cliente pendente não consegue efetivar reservas.
+    Retirar o perfil de Cliente fecha-lhe a entrada na aplicação, sem apagar os dados.
 </p>
+
+<div class="filtros">
+    <div class="campo">
+        <label for="f-texto">Procurar</label>
+        <input id="f-texto" class="entrada" placeholder="Nome, email ou NIF" @bind="_texto" @bind:after="CarregaAsync" />
+    </div>
+    <div class="campo">
+        <label for="f-estado">Estado</label>
+        <select id="f-estado" class="entrada" @bind="_estado" @bind:after="CarregaAsync">
+            <option value="">Todos</option>
+            <option value="pendentes">Pendentes</option>
+            <option value="ativos">Ativos</option>
+        </select>
+    </div>
+</div>
 
 <table class="tabela">
     <thead>
@@ -36,11 +53,19 @@
                     <span class="etiqueta @(c.EstadoCliente ? "etiqueta-ativa" : "etiqueta-pendente")">
                         @c.EstadoClienteTexto
                     </span>
+                    @if (!_comPerfil.Contains(c.Id))
+                    {
+                        <span class="etiqueta etiqueta-apagada">Sem perfil</span>
+                    }
                 </td>
                 <td class="col-acoes">
                     <button type="button" class="botao botao-cheio botao-pequeno"
                             @onclick="() => AlternaAsync(c)">
                         @(c.EstadoCliente ? "Suspender" : "Aprovar")
+                    </button>
+                    <button type="button" class="botao botao-claro botao-pequeno"
+                            @onclick="() => AlternaPerfilAsync(c)">
+                        @(_comPerfil.Contains(c.Id) ? "Retirar perfil" : "Atribuir perfil")
                     </button>
                 </td>
             </tr>
@@ -53,17 +78,54 @@
 
     protected override async Task OnInitializedAsync() => await CarregaAsync();
 
+    private HashSet<string> _comPerfil = new();   // os ids de quem tem o perfil Cliente
+    private string? _texto;
+    private string _estado = "";
+
     private async Task CarregaAsync()
     {
         await using var contexto = await Fabrica.CreateDbContextAsync();
+        _comPerfil = await Utilizadores.IdsComPerfilAsync("Cliente");
 
         // Só os utilizadores com registo de cliente (têm NIF preenchido);
         // os Admin e Funcionário não têm estes dados.
-        _clientes = await contexto.Users
+        var consulta = contexto.Users
             .Include(u => u.Morada)
-            .Where(u => u.NIF != null)
-            .OrderBy(u => u.NomeCompleto)
-            .ToListAsync();
+            .Where(u => u.NIF != null);
+
+        if (!string.IsNullOrWhiteSpace(_texto))
+        {
+            var texto = _texto.Trim();
+            consulta = consulta.Where(u => u.NomeCompleto.Contains(texto)
+                                           || u.Email!.Contains(texto) || u.NIF!.Contains(texto));
+        }
+
+        if (_estado != "")
+        {
+            var ativo = _estado == "ativos";
+            consulta = consulta.Where(u => u.EstadoCliente == ativo);
+        }
+
+        _clientes = await consulta.OrderBy(u => u.NomeCompleto).ToListAsync();
+    }
+
+    private async Task AlternaPerfilAsync(ApplicationUser cliente)
+    {
+        var atribuir = !_comPerfil.Contains(cliente.Id);
+        var erro = await Utilizadores.MudaPerfilAsync(cliente.Id, "Cliente", atribuir);
+
+        if (erro is null)
+        {
+            Mensagens.MostraSucesso(atribuir
+                ? $"«{cliente.NomeCompleto}» passou a ter o perfil Cliente."
+                : $"«{cliente.NomeCompleto}» deixou de ter o perfil Cliente.");
+        }
+        else
+        {
+            Mensagens.MostraErro(erro);
+        }
+
+        await CarregaAsync();
     }
 
     private async Task AlternaAsync(ApplicationUser cliente)

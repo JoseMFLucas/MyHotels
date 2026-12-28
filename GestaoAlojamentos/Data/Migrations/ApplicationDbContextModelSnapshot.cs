@@ -193,6 +193,11 @@ namespace GestaoAlojamentos.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("Ativo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Descricao")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
@@ -211,6 +216,42 @@ namespace GestaoAlojamentos.Migrations
                         .IsUnique();
 
                     b.ToTable("Categorias");
+                });
+
+            modelBuilder.Entity("GestaoAlojamentos.Entities.ItemReserva", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AlojamentoId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Desconto")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("PrecoNoite")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReservaId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Total")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlojamentoId");
+
+                    b.HasIndex("ReservaId", "AlojamentoId")
+                        .IsUnique();
+
+                    b.ToTable("ItensReserva");
                 });
 
             modelBuilder.Entity("GestaoAlojamentos.Entities.ModoDisponibilizacao", b =>
@@ -365,9 +406,6 @@ namespace GestaoAlojamentos.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("AlojamentoId")
-                        .HasColumnType("int");
-
                     b.Property<string>("ClienteId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
@@ -381,9 +419,6 @@ namespace GestaoAlojamentos.Migrations
                     b.Property<DateTime>("DataSaida")
                         .HasColumnType("datetime2");
 
-                    b.Property<decimal>("Desconto")
-                        .HasColumnType("decimal(5,2)");
-
                     b.Property<int>("Estado")
                         .HasColumnType("int");
 
@@ -393,12 +428,6 @@ namespace GestaoAlojamentos.Migrations
                     b.Property<string>("Observacoes")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
-
-                    b.Property<decimal>("PrecoNoite")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<int>("Quantidade")
-                        .HasColumnType("int");
 
                     b.Property<string>("Referencia")
                         .IsRequired()
@@ -418,8 +447,6 @@ namespace GestaoAlojamentos.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("AlojamentoId");
 
                     b.HasIndex("ClienteId");
 
@@ -638,6 +665,25 @@ namespace GestaoAlojamentos.Migrations
                     b.Navigation("TipoAlojamento");
                 });
 
+            modelBuilder.Entity("GestaoAlojamentos.Entities.ItemReserva", b =>
+                {
+                    b.HasOne("GestaoAlojamentos.Entities.Alojamento", "Alojamento")
+                        .WithMany("ItensReserva")
+                        .HasForeignKey("AlojamentoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GestaoAlojamentos.Entities.Reserva", "Reserva")
+                        .WithMany("Itens")
+                        .HasForeignKey("ReservaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Alojamento");
+
+                    b.Navigation("Reserva");
+                });
+
             modelBuilder.Entity("GestaoAlojamentos.Entities.Recibo", b =>
                 {
                     b.HasOne("GestaoAlojamentos.Entities.Reserva", "Reserva")
@@ -651,19 +697,11 @@ namespace GestaoAlojamentos.Migrations
 
             modelBuilder.Entity("GestaoAlojamentos.Entities.Reserva", b =>
                 {
-                    b.HasOne("GestaoAlojamentos.Entities.Alojamento", "Alojamento")
-                        .WithMany("Reservas")
-                        .HasForeignKey("AlojamentoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("GestaoAlojamentos.Data.ApplicationUser", "Cliente")
                         .WithMany("Reservas")
                         .HasForeignKey("ClienteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("Alojamento");
 
                     b.Navigation("Cliente");
                 });
@@ -726,7 +764,7 @@ namespace GestaoAlojamentos.Migrations
 
             modelBuilder.Entity("GestaoAlojamentos.Entities.Alojamento", b =>
                 {
-                    b.Navigation("Reservas");
+                    b.Navigation("ItensReserva");
                 });
 
             modelBuilder.Entity("GestaoAlojamentos.Entities.Categoria", b =>
@@ -746,6 +784,8 @@ namespace GestaoAlojamentos.Migrations
 
             modelBuilder.Entity("GestaoAlojamentos.Entities.Reserva", b =>
                 {
+                    b.Navigation("Itens");
+
                     b.Navigation("Recibo");
                 });
 

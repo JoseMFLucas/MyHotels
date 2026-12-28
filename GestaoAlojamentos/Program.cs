@@ -19,6 +19,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 
+
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
 // ---------- 2. Identity ----------
@@ -42,6 +43,7 @@ builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuth
 builder.Services.AddScoped<IImagensService, ImagensService>();
 builder.Services.AddScoped<IMensagensService, MensagensService>();
 builder.Services.AddScoped<IReservasService, ReservasService>();
+builder.Services.AddScoped<IUtilizadoresService, UtilizadoresService>();
 
 // ---------- 4. Configuração da aplicação ----------
 builder.Services.Configure<AppConfig>(builder.Configuration.GetSection("AppConfig"));

@@ -1,65 +1,125 @@
 @page "/alojamentos"
+@page "/alojamentos/sem-reserva"
+@* A mesma página serve duas entradas do menu: todos os alojamentos, e os que
+   não estão para reserva (o endereço termina em "sem-reserva"). *@
 @attribute [Authorize(Roles = "Admin,Funcionario")]
+@using Microsoft.AspNetCore.Components.QuickGrid
 @inject IDbContextFactory<ApplicationDbContext> Fabrica
 @inject IMensagensService Mensagens
+@inject NavigationManager Navigation
 
 <PageTitle>Alojamentos — MyHotels</PageTitle>
 
-<h1>Alojamentos</h1>
-<p class="subtitulo">Quartos e apartamentos desta cadeia, com preço, stock e disponibilidade.</p>
+@if (_soSemReserva)
+{
+    <h1>Alojamentos que não estão para reserva</h1>
+    <p class="subtitulo">Inativos, invisíveis, retirados da reserva, sem stock ou de uma categoria inativa.</p>
+}
+else
+{
+    <h1>Alojamentos</h1>
+    <p class="subtitulo">Quartos e apartamentos desta cadeia, com preço, stock e disponibilidade.</p>
+}
 
 <div class="barra-acoes">
     <a href="alojamentos/criar" class="botao botao-cheio">Novo alojamento</a>
 </div>
 
-<table class="tabela">
-    <thead>
-        <tr>
-            <th>Nome</th>
-            <th>Categoria</th>
-            <th>Tipo</th>
-            <th>Modo</th>
-            <th class="col-num">Preço/noite</th>
-            <th class="col-num">Stock</th>
-            <th>Estado</th>
-            <th class="col-acoes">Ações</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var a in _alojamentos)
+@* Como na lista de produtos da ficha 5: os filtros mudam a consulta (@bind:after)
+   e é a QuickGrid que a executa, uma página de cada vez e pela coluna escolhida. *@
+<div class="filtros">
+    <div class="campo">
+        <label for="f-texto">Procurar</label>
+        <input id="f-texto" class="entrada" placeholder="Nome" @bind="_texto" @bind:after="AplicaFiltrosAsync" />
+    </div>
+    <div class="campo">
+        <label for="f-categoria">Categoria</label>
+        <select id="f-categoria" class="entrada" @bind="_categoriaId" @bind:after="AplicaFiltrosAsync">
+            <option value="0">Todas</option>
+            @foreach (var c in _categorias)
+            {
+                <option value="@c.Id">@c.Nome</option>
+            }
+        </select>
+    </div>
+    <div class="campo">
+        <label for="f-tipo">Tipo</label>
+        <select id="f-tipo" class="entrada" @bind="_tipoId" @bind:after="AplicaFiltrosAsync">
+            <option value="0">Todos</option>
+            @foreach (var t in _tipos)
+            {
+                <option value="@t.Id">@t.Nome</option>
+            }
+        </select>
+    </div>
+    <div class="campo">
+        <label for="f-modo">Disponibilização</label>
+        <select id="f-modo" class="entrada" @bind="_modoId" @bind:after="AplicaFiltrosAsync">
+            <option value="0">Todas</option>
+            @foreach (var m in _modos)
+            {
+                <option value="@m.Id">@m.Nome</option>
+            }
+        </select>
+    </div>
+    @if (!_soSemReserva)
+    {
+        <div class="campo">
+            <label for="f-estado">Estado</label>
+            <select id="f-estado" class="entrada" @bind="_estado" @bind:after="AplicaFiltrosAsync">
+                <option value="">Todos</option>
+                <option value="ativos">Ativos</option>
+                <option value="inativos">Inativos</option>
+            </select>
+        </div>
+    }
+</div>
+
+<div class="grelha-larga">
+<QuickGrid @ref="_grelha" Class="tabela" ItemsProvider="_fornecedor" Pagination="paginacao">
+    <PropertyColumn Property="a => a.Nome" Title="Nome" Sortable="true" IsDefaultSortColumn="true" />
+    <PropertyColumn Property="a => a.Categoria!.Nome" Title="Categoria" Sortable="true" />
+    <PropertyColumn Property="a => a.TipoAlojamento!.Nome" Title="Tipo" Sortable="true" />
+    <PropertyColumn Property="a => a.ModoDisponibilizacao!.Nome" Title="Modo" Sortable="true" />
+    <PropertyColumn Property="a => a.PrecoNoite" Title="Preço/noite (€)" Format="N2" Sortable="true" />
+    <PropertyColumn Property="a => a.Stock" Title="Stock" Sortable="true" />
+    <TemplateColumn Title="Estado" Context="a">
+        @if (Motivo(a) is string motivo)
         {
-            <tr>
-                <td><strong>@a.Nome</strong></td>
-                <td>@a.Categoria?.Nome</td>
-                <td>@a.TipoAlojamento?.Nome</td>
-                <td>@a.ModoDisponibilizacao?.Nome</td>
-                <td class="col-num">@a.PrecoNoite.ToString("N2") €</td>
-                <td class="col-num">@a.Stock</td>
-                <td>
-                    @if (!a.Ativo || !a.Visivel)
-                    {
-                        <span class="etiqueta etiqueta-apagada">Inativo</span>
-                    }
-                    else if (a.EmDestaque)
-                    {
-                        <span class="etiqueta etiqueta-destaque">Destaque</span>
-                    }
-                    else
-                    {
-                        <span class="etiqueta etiqueta-ativa">Ativo</span>
-                    }
-                </td>
-                <td class="col-acoes">
-                    <a href="alojamentos/editar/@a.Id" class="botao botao-claro botao-pequeno">Editar</a>
-                    <button type="button" class="botao botao-claro botao-pequeno"
-                            @onclick="() => AlternaAsync(a)">@(a.Ativo ? "Desativar" : "Ativar")</button>
-                    <button type="button" class="botao botao-perigo botao-pequeno"
-                            @onclick="() => PedeApagar(a)">Apagar</button>
-                </td>
-            </tr>
+            <span class="etiqueta etiqueta-apagada">@motivo</span>
         }
-    </tbody>
-</table>
+        else if (a.EmDestaque)
+        {
+            <span class="etiqueta etiqueta-destaque">Destaque</span>
+        }
+        else
+        {
+            <span class="etiqueta etiqueta-ativa">Ativo</span>
+        }
+    </TemplateColumn>
+    <TemplateColumn Title="Ações" Context="a">
+        <a href="alojamentos/editar/@a.Id" class="botao botao-claro botao-pequeno">Editar</a>
+        <button type="button" class="botao botao-claro botao-pequeno"
+                @onclick="() => AlternaAsync(a)">@(a.Ativo ? "Desativar" : "Ativar")</button>
+        <button type="button" class="botao botao-claro botao-pequeno"
+                @onclick="() => AlternaReservaAsync(a)">@(a.DisponivelParaReserva ? "Tirar da reserva" : "Pôr para reserva")</button>
+        <button type="button" class="botao botao-perigo botao-pequeno"
+                @onclick="() => PedeApagar(a)">Apagar</button>
+    </TemplateColumn>
+</QuickGrid>
+</div>
+
+<div class="paginacao">
+    Alojamentos por página:
+    <select class="entrada" @bind="paginacao.ItemsPerPage" @bind:after="VoltaAoInicioAsync">
+        <option>5</option>
+        <option>10</option>
+        <option>20</option>
+    </select>
+</div>
+<Paginator State="paginacao">
+    <SummaryTemplate>@(paginacao.TotalItemCount ?? 0) registos</SummaryTemplate>
+</Paginator>
 
 <Confirmacao Visivel="_confirmar"
              Titulo="Apagar alojamento"
@@ -68,22 +128,139 @@
              OnCancela="() => _confirmar = false" />
 
 @code {
-    private List<Alojamento> _alojamentos = new();
+    private QuickGrid<Alojamento> _grelha = default!;
+
+    // A função que a QuickGrid chama sempre que precisa de registos
+    // (ao abrir, ao mudar de página, ao ordenar e ao filtrar).
+    private GridItemsProvider<Alojamento> _fornecedor = default!;
+    private PaginationState paginacao = new() { ItemsPerPage = 10 };
     private Alojamento? _aApagar;
     private bool _confirmar;
 
-    protected override async Task OnInitializedAsync() => await CarregaAsync();
 
-    private async Task CarregaAsync()
+    // ----- Filtros -----
+    private List<Categoria> _categorias = new();
+    private List<TipoAlojamento> _tipos = new();
+    private List<ModoDisponibilizacao> _modos = new();
+    private bool _soSemReserva;
+    private string? _texto;
+    private int _categoriaId;
+    private int _tipoId;
+    private int _modoId;
+    private string _estado = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _fornecedor = CarregaPaginaAsync;
+
+        // As listas das caixas de filtro.
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        _categorias = await contexto.Categorias.OrderBy(c => c.Nome).ToListAsync();
+        _tipos = await contexto.TiposAlojamento.OrderBy(t => t.Nome).ToListAsync();
+        _modos = await contexto.ModosDisponibilizacao.OrderBy(m => m.Nome).ToListAsync();
+    }
+
+    // Corre também quando se passa de uma entrada do menu para a outra
+    // (é a mesma página, por isso o OnInitialized não volta a correr).
+    protected override async Task OnParametersSetAsync()
+    {
+        _soSemReserva = Navigation.Uri.EndsWith("/sem-reserva");
+        await AplicaFiltrosAsync();
+    }
+
+    // Vai buscar só a página pedida. Cada pedido abre o seu próprio contexto: com um só para
+    // toda a página, dois pedidos seguidos (filtrar e mudar de página) chocavam um com o outro.
+    private async ValueTask<GridItemsProviderResult<Alojamento>> CarregaPaginaAsync(GridItemsProviderRequest<Alojamento> pedido)
     {
         await using var contexto = await Fabrica.CreateDbContextAsync();
+        var consulta = MontaConsulta(contexto);
 
-        _alojamentos = await contexto.Alojamentos
+        var total = await consulta.CountAsync();
+        var registos = await pedido.ApplySorting(consulta)
+            .Skip(pedido.StartIndex)
+            .Take(pedido.Count ?? total)
+            .ToListAsync();
+
+        return GridItemsProviderResult.From(registos, total);
+    }
+
+    // Monta a consulta com os filtros escolhidos. Ainda não vai à base de dados.
+    private IQueryable<Alojamento> MontaConsulta(ApplicationDbContext contexto)
+    {
+        // AsNoTracking: a lista é só para mostrar, e assim vem sempre fresca da base de dados.
+        IQueryable<Alojamento> consulta = contexto.Alojamentos
+            .AsNoTracking()
             .Include(a => a.Categoria)
             .Include(a => a.TipoAlojamento)
-            .Include(a => a.ModoDisponibilizacao)
-            .OrderBy(a => a.Nome)
-            .ToListAsync();
+            .Include(a => a.ModoDisponibilizacao);
+
+        if (_soSemReserva)
+        {
+            // As mesmas condições do método Motivo, em baixo.
+            consulta = consulta.Where(a => !a.Ativo || !a.Visivel || !a.DisponivelParaReserva
+                                           || a.Stock == 0 || !a.Categoria!.Ativo);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_texto))
+        {
+            // Contains passa a LIKE '%texto%' no SQL.
+            consulta = consulta.Where(a => a.Nome.Contains(_texto));
+        }
+
+        if (_categoriaId > 0)
+        {
+            consulta = consulta.Where(a => a.CategoriaId == _categoriaId);
+        }
+
+        if (_tipoId > 0)
+        {
+            consulta = consulta.Where(a => a.TipoAlojamentoId == _tipoId);
+        }
+
+        if (_modoId > 0)
+        {
+            consulta = consulta.Where(a => a.ModoDisponibilizacaoId == _modoId);
+        }
+
+        if (_estado == "ativos")
+        {
+            consulta = consulta.Where(a => a.Ativo);
+        }
+        else if (_estado == "inativos")
+        {
+            consulta = consulta.Where(a => !a.Ativo);
+        }
+
+        return consulta;
+    }
+
+    // Mudou um filtro: volta à primeira página, e a QuickGrid pede os registos outra vez.
+    private Task AplicaFiltrosAsync() => VoltaAoInicioAsync();
+
+    private Task VoltaAoInicioAsync() => paginacao.SetCurrentPageIndexAsync(0);
+
+    // Porque é que o cliente não pode reservar este alojamento (null: pode).
+    private static string? Motivo(Alojamento a) =>
+        !a.Ativo ? "Inativo"
+        : !a.Visivel ? "Invisível"
+        : a.Categoria is { Ativo: false } ? "Categoria inativa"
+        : !a.DisponivelParaReserva ? "Fora da reserva"
+        : a.Stock == 0 ? "Sem stock"
+        : null;
+
+    private async Task AlternaReservaAsync(Alojamento alojamento)
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        var registo = await contexto.Alojamentos.FirstAsync(a => a.Id == alojamento.Id);
+
+        registo.DisponivelParaReserva = !registo.DisponivelParaReserva;
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso(registo.DisponivelParaReserva
+            ? $"«{registo.Nome}» já pode ser reservado."
+            : $"«{registo.Nome}» deixou de estar para reserva.");
+
+        await _grelha.RefreshDataAsync();
     }
 
     private async Task AlternaAsync(Alojamento alojamento)
@@ -98,7 +275,7 @@
             ? $"«{registo.Nome}» ativado."
             : $"«{registo.Nome}» desativado.");
 
-        await CarregaAsync();
+        await _grelha.RefreshDataAsync();
     }
 
     private void PedeApagar(Alojamento alojamento)
@@ -119,7 +296,7 @@
         await using var contexto = await Fabrica.CreateDbContextAsync();
 
         // Regra de negócio: um alojamento com reservas não é apagado, desativa-se.
-        if (await contexto.Reservas.AnyAsync(r => r.AlojamentoId == _aApagar.Id))
+        if (await contexto.ItensReserva.AnyAsync(i => i.AlojamentoId == _aApagar.Id))
         {
             Mensagens.MostraErro($"«{_aApagar.Nome}» já tem reservas. Desative-o em vez de o apagar.");
             _aApagar = null;
@@ -132,6 +309,6 @@
 
         Mensagens.MostraSucesso($"«{registo.Nome}» apagado.");
         _aApagar = null;
-        await CarregaAsync();
+        await _grelha.RefreshDataAsync();
     }
 }

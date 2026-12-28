@@ -1,5 +1,7 @@
 using GestaoAlojamentos.Entities;
+using GestaoAlojamentos.Interfaces;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace GestaoAlojamentos.Data
 {
@@ -16,6 +18,10 @@ namespace GestaoAlojamentos.Data
             var roleManager = serviceProvider.GetRequiredService<RoleManager<IdentityRole>>();
             var userManager = serviceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             var context = serviceProvider.GetRequiredService<ApplicationDbContext>();
+
+            // Aplica as migrations que faltarem (o mesmo que Update-Database):
+            // quem abrir o projeto pela primeira vez fica logo com a base de dados criada.
+            await context.Database.MigrateAsync();
 
             // ---------- Roles ----------
             // Nota: os roles dos CLIENTES são criados aqui também ("Cliente"),
@@ -84,6 +90,8 @@ namespace GestaoAlojamentos.Data
             }
 
             await SemearDadosAsync(context);
+            await SemearClientesEReservasAsync(context, userManager,
+                serviceProvider.GetRequiredService<IReservasService>());
         }
 
         /// <summary>
@@ -208,6 +216,197 @@ namespace GestaoAlojamentos.Data
                 };
 
                 context.Alojamentos.Add(alojamento);
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Clientes, reservas em todos os estados e recibos, para se poder mostrar
+        /// tudo sem inserir dados à mão. Só corre uma vez: enquanto não houver clientes.
+        /// </summary>
+        private static async Task SemearClientesEReservasAsync(ApplicationDbContext context,
+            UserManager<ApplicationUser> userManager, IReservasService reservas)
+        {
+            if ((await userManager.GetUsersInRoleAsync("Cliente")).Count > 0)
+            {
+                return;
+            }
+
+            // ----- Uma conta por aprovar, para a página Funcionários -----
+            await userManager.CreateAsync(new ApplicationUser
+            {
+                UserName = "novo.funcionario@myhotels.pt",
+                Email = "novo.funcionario@myhotels.pt",
+                EmailConfirmed = true,
+                NomeCompleto = "Tiago Moreira",
+                EstadoCliente = true
+            }, "Gestor@2026");
+
+            // ----- Dois alojamentos fora da reserva e uma categoria inativa -----
+            var hotel = await context.Categorias.FirstAsync(c => c.Nome == "Hotel");
+            var duplo = await context.TiposAlojamento.FirstAsync(t => t.Nome == "Quarto Duplo");
+            var soQuarto = await context.ModosDisponibilizacao.FirstAsync(m => m.Nome == "Só quarto");
+
+            Alojamento Extra(string nome, string andar, bool ativo) => new()
+            {
+                Nome = nome,
+                Descricao = "Quarto fechado para obras de remodelação.",
+                PrecoNoite = 99,
+                Stock = 3,
+                Estrelas = 4,
+                ImagemUrl = "img/alojamento-01.svg",
+                Ativo = ativo,
+                DisponivelParaReserva = false,
+                Categoria = hotel,
+                TipoAlojamento = duplo,
+                ModoDisponibilizacao = soQuarto,
+                Morada = new Morada
+                {
+                    Rua = "Avenida da Liberdade", Numero = "12", Andar = andar,
+                    CodigoPostal = "3000-100", Localidade = "Coimbra", Pais = "Portugal"
+                }
+            };
+
+            context.Alojamentos.AddRange(
+                Extra("Hotel Alfa — Quarto Duplo em Remodelação", "4.º", ativo: true),
+                Extra("Hotel Alfa — Quarto Duplo Antigo", "6.º", ativo: false));
+            context.Categorias.Add(new Categoria
+            {
+                Nome = "Hostel", Ativo = false,
+                Descricao = "Categoria ainda por abrir: não aparece aos clientes."
+            });
+            await context.SaveChangesAsync();
+
+            // ----- Clientes: três ativos e dois pendentes -----
+            var pessoas = new (string Nome, string Email, string Nif, string Telemovel, string Localidade, bool Ativo)[]
+            {
+                ("Ana Silva",      "ana.silva@example.pt",      "200000001", "910000001", "Coimbra", true),
+                ("Bruno Costa",    "bruno.costa@example.pt",    "200000002", "910000002", "Porto",   true),
+                ("Carla Mendes",   "carla.mendes@example.pt",   "200000003", "910000003", "Lisboa",  true),
+                ("Diogo Ferreira", "diogo.ferreira@example.pt", "200000004", "910000004", "Aveiro",  false),
+                ("Eva Martins",    "eva.martins@example.pt",    "200000005", "910000005", "Braga",   false)
+            };
+
+            var clientes = new List<ApplicationUser>();
+
+            foreach (var p in pessoas)
+            {
+                var cliente = new ApplicationUser
+                {
+                    UserName = p.Email,
+                    Email = p.Email,
+                    EmailConfirmed = true,
+                    NomeCompleto = p.Nome,
+                    NIF = p.Nif,
+                    Telemovel = p.Telemovel,
+                    Nacionalidade = "PT",
+                    DataNascimento = new DateTime(1990, 5, 12),
+                    EstadoCliente = p.Ativo,
+                    Morada = new Morada
+                    {
+                        Rua = "Rua das Flores", Numero = "10",
+                        CodigoPostal = "3000-200", Localidade = p.Localidade, Pais = "Portugal"
+                    }
+                };
+
+                var resultado = await userManager.CreateAsync(cliente, "Cliente@2026");
+
+                if (resultado.Succeeded)
+                {
+                    await userManager.AddToRoleAsync(cliente, "Cliente");
+                    clientes.Add(cliente);
+                }
+            }
+
+            if (clientes.Count < pessoas.Length)
+            {
+                return;
+            }
+
+            // ----- Reservas -----
+            // "Dia" é contado a partir de hoje: -20 já passou, 10 é daqui a dez dias.
+            var alojamentos = await context.Alojamentos
+                .Include(a => a.ModoDisponibilizacao)
+                .ToDictionaryAsync(a => a.Nome);
+
+            var linhas = new (int Cliente, int Dia, int Noites, int Hospedes, EstadoReserva Estado,
+                              (string Alojamento, int Quantidade)[] Itens)[]
+            {
+                (0, -40, 3, 2, EstadoReserva.Concluida,  [("Hotel Alfa — Quarto Duplo Vista Cidade", 1)]),
+                (1, -25, 2, 4, EstadoReserva.Concluida,  [("Aparthotel Vista Rio — T2 Familiar", 1)]),
+                (2,  -6, 4, 3, EstadoReserva.Paga,       [("Pousada Convento — Suite Torre", 1)]),
+                (0,  12, 2, 5, EstadoReserva.Paga,       [("Hotel Alfa — Quarto Duplo Vista Cidade", 1), ("Hotel Alfa — Suite Panorâmica", 1)]),
+                (1,  15, 5, 2, EstadoReserva.Confirmada, [("Aparthotel Vista Rio — T1", 1)]),
+                (2,  20, 3, 6, EstadoReserva.Confirmada, [("Hotel Alfa — Quarto Familiar", 1), ("Hotel Alfa — Quarto Duplo Económico", 1)]),
+                (0,  30, 1, 1, EstadoReserva.Pendente,   [("Hotel Alfa — Quarto Individual", 1)]),
+                (1,  33, 7, 4, EstadoReserva.Pendente,   [("Alojamento Boa Vista — Casa da Serra", 1)]),
+                (2,  45, 2, 4, EstadoReserva.Pendente,   [("Pousada Convento — Quarto Histórico", 2)]),
+                (1,  18, 2, 2, EstadoReserva.Rejeitada,  [("Pousada Convento — Suite Torre", 1)]),
+                (2,  25, 3, 2, EstadoReserva.Cancelada,  [("Aparthotel Vista Rio — Estúdio", 1)])
+            };
+
+            var numero = 0;
+
+            foreach (var l in linhas)
+            {
+                numero++;
+                var feita = DateTime.Now.AddDays(Math.Min(l.Dia - 10, -linhas.Length + numero));
+
+                var reserva = new Reserva
+                {
+                    Referencia = $"MH-{feita:yyyy}-{numero:D6}",
+                    ClienteId = clientes[l.Cliente].Id,
+                    DataEntrada = DateTime.Today.AddDays(l.Dia),
+                    DataSaida = DateTime.Today.AddDays(l.Dia + l.Noites),
+                    NumeroHospedes = l.Hospedes,
+                    Estado = l.Estado,
+                    DataReserva = feita,
+                    Itens = l.Itens.Select(i => new ItemReserva
+                    {
+                        Alojamento = alojamentos[i.Alojamento],
+                        Quantidade = i.Quantidade,
+                        PrecoNoite = alojamentos[i.Alojamento].PrecoNoite,
+                        Desconto = alojamentos[i.Alojamento].ModoDisponibilizacao?.Desconto ?? 0
+                    }).ToList()
+                };
+
+                // A mesma conta que se usa nas reservas a sério.
+                reservas.CalculaValores(reserva);
+
+                // Só estas ocupam quartos; as outras já devolveram o stock.
+                if (l.Estado is EstadoReserva.Pendente or EstadoReserva.Confirmada or EstadoReserva.Paga)
+                {
+                    foreach (var item in reserva.Itens)
+                    {
+                        item.Alojamento!.Stock -= item.Quantidade;
+                    }
+                }
+
+                if (l.Estado is EstadoReserva.Paga or EstadoReserva.Concluida)
+                {
+                    var cliente = clientes[l.Cliente];
+
+                    reserva.Recibo = new Recibo
+                    {
+                        NumeroRecibo = $"REC-{feita:yyyy}-{numero:D6}",
+                        DataEmissao = feita.AddHours(2),
+                        DataPagamento = feita.AddHours(2),
+                        NomeCliente = cliente.NomeCompleto,
+                        NIF = cliente.NIF,
+                        MoradaFaturacao = cliente.Morada?.EnderecoCompleto,
+                        Subtotal = reserva.Subtotal,
+                        TaxaIVA = reserva.TaxaIVA,
+                        ValorIVA = reserva.ValorIVA,
+                        Total = reserva.Total,
+                        MetodoPagamento = MetodoPagamento.MbWay,
+                        ReferenciaPagamento = $"SIM-{numero:D6}",
+                        Pago = true,
+                        Expedido = l.Estado == EstadoReserva.Concluida
+                    };
+                }
+
+                context.Reservas.Add(reserva);
             }
 
             await context.SaveChangesAsync();

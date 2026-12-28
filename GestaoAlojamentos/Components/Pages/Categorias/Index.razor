@@ -1,5 +1,6 @@
 @page "/categorias"
 @attribute [Authorize(Roles = "Admin,Funcionario")]
+@using Microsoft.AspNetCore.Components.QuickGrid
 @inject IDbContextFactory<ApplicationDbContext> Fabrica
 @inject IMensagensService Mensagens
 
@@ -12,38 +13,52 @@
     <a href="categorias/criar" class="botao botao-cheio">Nova categoria</a>
 </div>
 
-@if (_categorias.Count == 0)
-{
-    <div class="aviso aviso-info"><p>Ainda não há categorias. Crie a primeira.</p></div>
-}
-else
-{
-    <table class="tabela">
-        <thead>
-            <tr>
-                <th>Nome</th>
-                <th>Descrição</th>
-                <th class="col-num">Alojamentos</th>
-                <th class="col-acoes">Ações</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var c in _categorias)
-            {
-                <tr>
-                    <td><strong>@c.Nome</strong></td>
-                    <td>@c.Descricao</td>
-                    <td class="col-num">@c.TotalAlojamentos</td>
-                    <td class="col-acoes">
-                        <a href="categorias/editar/@c.Id" class="botao botao-claro botao-pequeno">Editar</a>
-                        <button type="button" class="botao botao-perigo botao-pequeno"
-                                @onclick="() => PedeApagar(c)">Apagar</button>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-}
+<div class="filtros">
+    <div class="campo">
+        <label for="f-texto">Procurar</label>
+        <input id="f-texto" class="entrada" placeholder="Nome ou descrição" @bind="_texto" @bind:after="AplicaFiltrosAsync" />
+    </div>
+    <div class="campo">
+        <label for="f-estado">Estado</label>
+        <select id="f-estado" class="entrada" @bind="_estado" @bind:after="AplicaFiltrosAsync">
+            <option value="">Todas</option>
+            <option value="ativas">Ativas</option>
+            <option value="inativas">Inativas</option>
+        </select>
+    </div>
+</div>
+
+<div class="grelha-larga">
+<QuickGrid @ref="_grelha" Class="tabela" ItemsProvider="_fornecedor" Pagination="paginacao">
+    <PropertyColumn Property="c => c.Nome" Title="Nome" Sortable="true" IsDefaultSortColumn="true" />
+    <PropertyColumn Property="c => c.Descricao" Title="Descrição" />
+    <PropertyColumn Property="c => c.Alojamentos.Count" Title="Alojamentos" Sortable="true" />
+    <TemplateColumn Title="Estado" Context="c">
+        <span class="etiqueta @(c.Ativo ? "etiqueta-ativa" : "etiqueta-apagada")">
+            @(c.Ativo ? "Ativa" : "Inativa")
+        </span>
+    </TemplateColumn>
+    <TemplateColumn Title="Ações" Context="c">
+        <a href="categorias/editar/@c.Id" class="botao botao-claro botao-pequeno">Editar</a>
+        <button type="button" class="botao botao-claro botao-pequeno"
+                @onclick="() => AlternaAsync(c)">@(c.Ativo ? "Desativar" : "Ativar")</button>
+        <button type="button" class="botao botao-perigo botao-pequeno"
+                @onclick="() => PedeApagar(c)">Apagar</button>
+    </TemplateColumn>
+</QuickGrid>
+</div>
+
+<div class="paginacao">
+    Categorias por página:
+    <select class="entrada" @bind="paginacao.ItemsPerPage" @bind:after="VoltaAoInicioAsync">
+        <option>5</option>
+        <option>10</option>
+        <option>20</option>
+    </select>
+</div>
+<Paginator State="paginacao">
+    <SummaryTemplate>@(paginacao.TotalItemCount ?? 0) registos</SummaryTemplate>
+</Paginator>
 
 <Confirmacao Visivel="_confirmar"
              Titulo="Apagar categoria"
@@ -52,26 +67,87 @@ else
              OnCancela="() => _confirmar = false" />
 
 @code {
-    private List<CategoriaResumo> _categorias = new();
-    private CategoriaResumo? _aApagar;
+    private QuickGrid<Categoria> _grelha = default!;
+
+    // A função que a QuickGrid chama sempre que precisa de registos
+    // (ao abrir, ao mudar de página, ao ordenar e ao filtrar).
+    private GridItemsProvider<Categoria> _fornecedor = default!;
+    private PaginationState paginacao = new() { ItemsPerPage = 10 };
+    private Categoria? _aApagar;
     private bool _confirmar;
 
-    private record CategoriaResumo(int Id, string Nome, string? Descricao, int TotalAlojamentos);
+    // ----- Filtros -----
+    private string? _texto;
+    private string _estado = "";
 
-    protected override async Task OnInitializedAsync() => await CarregaAsync();
-
-    private async Task CarregaAsync()
+    protected override void OnInitialized()
     {
-        await using var contexto = await Fabrica.CreateDbContextAsync();
-
-        _categorias = await contexto.Categorias
-            .Include(c => c.Alojamentos)
-            .OrderBy(c => c.Nome)
-            .Select(c => new CategoriaResumo(c.Id, c.Nome, c.Descricao, c.Alojamentos.Count))
-            .ToListAsync();
+        _fornecedor = CarregaPaginaAsync;
     }
 
-    private void PedeApagar(CategoriaResumo categoria)
+    // Vai buscar só a página pedida. Cada pedido abre o seu próprio contexto: com um só para
+    // toda a página, dois pedidos seguidos (filtrar e mudar de página) chocavam um com o outro.
+    private async ValueTask<GridItemsProviderResult<Categoria>> CarregaPaginaAsync(GridItemsProviderRequest<Categoria> pedido)
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        var consulta = MontaConsulta(contexto);
+
+        var total = await consulta.CountAsync();
+        var registos = await pedido.ApplySorting(consulta)
+            .Skip(pedido.StartIndex)
+            .Take(pedido.Count ?? total)
+            .ToListAsync();
+
+        return GridItemsProviderResult.From(registos, total);
+    }
+
+    // Monta a consulta com os filtros escolhidos. Ainda não vai à base de dados.
+    private IQueryable<Categoria> MontaConsulta(ApplicationDbContext contexto)
+    {
+        IQueryable<Categoria> consulta = contexto.Categorias
+            .AsNoTracking()
+            .Include(c => c.Alojamentos);
+
+        if (!string.IsNullOrWhiteSpace(_texto))
+        {
+            consulta = consulta.Where(c => c.Nome.Contains(_texto)
+                                           || (c.Descricao != null && c.Descricao.Contains(_texto)));
+        }
+
+        if (_estado == "ativas")
+        {
+            consulta = consulta.Where(c => c.Ativo);
+        }
+        else if (_estado == "inativas")
+        {
+            consulta = consulta.Where(c => !c.Ativo);
+        }
+
+        return consulta;
+    }
+
+    // Mudou um filtro: volta à primeira página, e a QuickGrid pede os registos outra vez.
+    private Task AplicaFiltrosAsync() => VoltaAoInicioAsync();
+
+    private Task VoltaAoInicioAsync() => paginacao.SetCurrentPageIndexAsync(0);
+
+    // Uma categoria inativa sai da aplicação pública, com todos os seus alojamentos.
+    private async Task AlternaAsync(Categoria categoria)
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        var registo = await contexto.Categorias.FirstAsync(c => c.Id == categoria.Id);
+
+        registo.Ativo = !registo.Ativo;
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso(registo.Ativo
+            ? $"Categoria «{registo.Nome}» ativada."
+            : $"Categoria «{registo.Nome}» desativada. Os alojamentos dela deixam de aparecer aos clientes.");
+
+        await _grelha.RefreshDataAsync();
+    }
+
+    private void PedeApagar(Categoria categoria)
     {
         _aApagar = categoria;
         _confirmar = true;
@@ -110,6 +186,6 @@ else
 
         Mensagens.MostraSucesso($"Categoria «{categoria.Nome}» apagada.");
         _aApagar = null;
-        await CarregaAsync();
+        await _grelha.RefreshDataAsync();
     }
 }

@@ -50,14 +50,6 @@ namespace RESTfulAPI.Services
                     "O seu registo ainda está pendente de aprovação.");
             }
 
-            var alojamento = await alojamentos.ObterPorIdAsync(dto.AlojamentoId);
-
-            if (alojamento is null)
-            {
-                return Resultado<ReservaDTO>.Falha(CodigosErro.NaoEncontrado,
-                    "O alojamento indicado não existe.");
-            }
-
             // RN-07: datas coerentes e no futuro.
             if (dto.DataSaida <= dto.DataEntrada)
             {
@@ -71,50 +63,86 @@ namespace RESTfulAPI.Services
                     "A data de entrada não pode estar no passado.");
             }
 
-            // RN-08: não se reserva o que não está disponível nem sem stock.
-            if (!alojamento.Ativo || !alojamento.DisponivelParaReserva)
+            var reserva = new Reserva
             {
-                return Resultado<ReservaDTO>.Falha(CodigosErro.RegraNegocio,
-                    "Este alojamento não está disponível para reserva.");
+                ClienteId = clienteId,
+                DataEntrada = dto.DataEntrada,
+                DataSaida = dto.DataSaida,
+                NumeroHospedes = dto.NumeroHospedes,
+                Observacoes = dto.Observacoes,
+                Estado = EstadoReserva.Pendente,
+                DataReserva = DateTime.Now,
+                Referencia = GeraReferencia()
+            };
+
+            string? hotel = null;
+            var capacidade = 0;
+
+            // GroupBy: se o mesmo alojamento vier em duas linhas, juntam-se numa só.
+            foreach (var linha in dto.Itens.GroupBy(i => i.AlojamentoId))
+            {
+                var quantidade = linha.Sum(i => i.Quantidade);
+                var alojamento = await alojamentos.ObterPorIdAsync(linha.Key);
+
+                if (alojamento is null)
+                {
+                    return Resultado<ReservaDTO>.Falha(CodigosErro.NaoEncontrado,
+                        "Um dos alojamentos indicados não existe.");
+                }
+
+                // Ponto 7 do enunciado: uma reserva é só de um hotel.
+                hotel ??= alojamento.Hotel;
+
+                if (alojamento.Hotel != hotel)
+                {
+                    return Resultado<ReservaDTO>.Falha(CodigosErro.RegraNegocio,
+                        "Uma reserva só pode ter alojamentos do mesmo hotel.");
+                }
+
+                // RN-08: não se reserva o que não está disponível nem sem stock.
+                if (!alojamento.Ativo || !alojamento.Visivel || !alojamento.DisponivelParaReserva
+                    || alojamento.Categoria is { Ativo: false })
+                {
+                    return Resultado<ReservaDTO>.Falha(CodigosErro.RegraNegocio,
+                        $"«{alojamento.Nome}» não está disponível para reserva.");
+                }
+
+                if (alojamento.Stock < quantidade)
+                {
+                    return Resultado<ReservaDTO>.Falha(CodigosErro.SemStock,
+                        $"Só existem {alojamento.Stock} unidades disponíveis de «{alojamento.Nome}».");
+                }
+
+                capacidade += (alojamento.TipoAlojamento?.Capacidade ?? 2) * quantidade;
+
+                var item = new ItemReserva
+                {
+                    AlojamentoId = alojamento.Id,
+                    Quantidade = quantidade,
+                    PrecoNoite = alojamento.PrecoNoite,
+                    Desconto = alojamento.ModoDisponibilizacao?.Desconto ?? 0
+                };
+
+                // RN-12: o desconto do modo incide sobre as noites de cada alojamento.
+                item.Total = Math.Round(
+                    item.PrecoNoite * reserva.Noites * quantidade * (1 - item.Desconto / 100m), 2);
+                reserva.Itens.Add(item);
+
+                // RN-19: o stock baixa quando a reserva é criada.
+                alojamento.Stock -= quantidade;
             }
 
-            if (alojamento.Stock < dto.Quantidade)
-            {
-                return Resultado<ReservaDTO>.Falha(CodigosErro.SemStock,
-                    $"Só existem {alojamento.Stock} unidades disponíveis deste alojamento.");
-            }
-
-            // RN-09: os hóspedes têm de caber na capacidade do tipo de alojamento.
-            var capacidade = (alojamento.TipoAlojamento?.Capacidade ?? 2) * dto.Quantidade;
-
+            // RN-09: os hóspedes têm de caber nos alojamentos escolhidos.
             if (dto.NumeroHospedes > capacidade)
             {
                 return Resultado<ReservaDTO>.Falha(CodigosErro.RegraNegocio,
                     $"A capacidade máxima é de {capacidade} hóspedes para esta reserva.");
             }
 
-            var reserva = new Reserva
-            {
-                ClienteId = clienteId,
-                AlojamentoId = alojamento.Id,
-                DataEntrada = dto.DataEntrada,
-                DataSaida = dto.DataSaida,
-                Quantidade = dto.Quantidade,
-                NumeroHospedes = dto.NumeroHospedes,
-                Observacoes = dto.Observacoes,
-                PrecoNoite = alojamento.PrecoNoite,
-                Estado = EstadoReserva.Pendente,
-                DataReserva = DateTime.Now,
-                Referencia = GeraReferencia()
-            };
+            CalculaValores(reserva, TaxaIVAPadrao);
 
-            CalculaValores(reserva, alojamento.ModoDisponibilizacao?.Desconto ?? 0, TaxaIVAPadrao);
-
+            // Um só SaveChanges: a reserva, os itens e o stock gravam-se juntos, ou nada se grava.
             await repositorio.AdicionarAsync(reserva);
-
-            // RN-19: o stock baixa quando a reserva é criada.
-            alojamento.Stock -= dto.Quantidade;
-            await alojamentos.AtualizarAsync(alojamento);
 
             var criada = await repositorio.ObterPorIdAsync(reserva.Id);
             return Resultado<ReservaDTO>.Criado(ReservaMapper.ParaDTO(criada!));
@@ -212,22 +240,15 @@ namespace RESTfulAPI.Services
         }
 
         /// <summary>
-        /// RN-12: o desconto do modo incide sobre as noites; o total mostrado é
-        /// o valor a pagar e o subtotal/IVA são a decomposição fiscal.
+        /// O total a pagar é a soma dos itens. O subtotal e o IVA são a
+        /// decomposição fiscal desse total (os preços já incluem IVA).
         /// </summary>
-        private static void CalculaValores(Reserva reserva, decimal descontoPercentagem, decimal taxaIVA)
+        private static void CalculaValores(Reserva reserva, decimal taxaIVA)
         {
-            var noites = Math.Max(1, (reserva.DataSaida - reserva.DataEntrada).Days);
-            var bruto = reserva.PrecoNoite * noites * reserva.Quantidade;
-
-            reserva.Desconto = descontoPercentagem;
             reserva.TaxaIVA = taxaIVA;
-
-            var total = Math.Round(bruto * (1 - descontoPercentagem / 100m), 2);
-
-            reserva.Total = total;
-            reserva.Subtotal = Math.Round(total / (1 + taxaIVA / 100m), 2);
-            reserva.ValorIVA = Math.Round(total - reserva.Subtotal, 2);
+            reserva.Total = reserva.Itens.Sum(i => i.Total);
+            reserva.Subtotal = Math.Round(reserva.Total / (1 + taxaIVA / 100m), 2);
+            reserva.ValorIVA = reserva.Total - reserva.Subtotal;
         }
 
         private static string GeraReferencia() =>

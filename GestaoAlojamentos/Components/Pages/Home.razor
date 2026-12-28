@@ -11,27 +11,27 @@
     categorias, modos de disponibilização, clientes e reservas.
 </p>
 
-<div class="cartoes">
-    <div class="cartao">
-        <span class="cartao-numero">@_alojamentos</span>
-        <span class="cartao-rotulo">Alojamentos</span>
-    </div>
-    <div class="cartao">
-        <span class="cartao-numero">@_categorias</span>
-        <span class="cartao-rotulo">Categorias</span>
-    </div>
-    <div class="cartao">
-        <span class="cartao-numero">@_reservas</span>
-        <span class="cartao-rotulo">Reservas</span>
-    </div>
-    <div class="cartao">
-        <span class="cartao-numero">@_clientes</span>
-        <span class="cartao-rotulo">Clientes</span>
-    </div>
-</div>
-
 <AuthorizeView Roles="Admin,Funcionario">
     <Authorized>
+        <div class="cartoes">
+            <div class="cartao">
+                <span class="cartao-numero">@_alojamentos</span>
+                <span class="cartao-rotulo">Alojamentos</span>
+            </div>
+            <div class="cartao">
+                <span class="cartao-numero">@_categorias</span>
+                <span class="cartao-rotulo">Categorias</span>
+            </div>
+            <div class="cartao">
+                <span class="cartao-numero">@_reservas</span>
+                <span class="cartao-rotulo">Reservas</span>
+            </div>
+            <div class="cartao">
+                <span class="cartao-numero">@_clientes</span>
+                <span class="cartao-rotulo">Clientes</span>
+            </div>
+        </div>
+
         <div class="aviso aviso-info">
             <p>
                 Sessão iniciada como <strong>@context.User.Identity?.Name</strong>.
@@ -64,6 +64,7 @@
         _reservas = await contexto.Reservas.CountAsync();
 
         // Clientes = utilizadores com o role "Cliente".
-        _clientes = (await contexto.Users.ToListAsync()).Count;
+        var perfilCliente = await contexto.Roles.Where(r => r.Name == "Cliente").Select(r => r.Id).FirstOrDefaultAsync();
+        _clientes = await contexto.UserRoles.CountAsync(ur => ur.RoleId == perfilCliente);
     }
 }

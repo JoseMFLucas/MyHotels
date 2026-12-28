@@ -20,29 +20,29 @@ namespace RESTfulAPI.Repositories
 
         /// <summary>
         /// Regra de negócio: só chegam ao cliente os alojamentos ativos,
-        /// visíveis e disponíveis para reserva.
+        /// visíveis e disponíveis para reserva, de categorias ativas.
         /// </summary>
         public async Task<List<Alojamento>> ObterVisiveisAsync() =>
             await Base()
-                .Where(a => a.Ativo && a.Visivel && a.DisponivelParaReserva)
+                .Where(a => a.Ativo && a.Visivel && a.Categoria!.Ativo && a.DisponivelParaReserva)
                 .OrderBy(a => a.Nome)
                 .ToListAsync();
 
         public async Task<List<Alojamento>> ObterPorCategoriaAsync(int categoriaId) =>
             await Base()
-                .Where(a => a.CategoriaId == categoriaId && a.Ativo && a.Visivel)
+                .Where(a => a.CategoriaId == categoriaId && a.Ativo && a.Visivel && a.Categoria!.Ativo)
                 .OrderBy(a => a.Nome)
                 .ToListAsync();
 
         public async Task<List<Alojamento>> ObterPorTipoAsync(int tipoId) =>
             await Base()
-                .Where(a => a.TipoAlojamentoId == tipoId && a.Ativo && a.Visivel)
+                .Where(a => a.TipoAlojamentoId == tipoId && a.Ativo && a.Visivel && a.Categoria!.Ativo)
                 .OrderBy(a => a.Nome)
                 .ToListAsync();
 
         public async Task<List<Alojamento>> ObterEmDestaqueAsync() =>
             await Base()
-                .Where(a => a.EmDestaque && a.Ativo && a.Visivel)
+                .Where(a => a.EmDestaque && a.Ativo && a.Visivel && a.Categoria!.Ativo)
                 .ToListAsync();
 
         public async Task<Alojamento?> ObterPorIdAsync(int id) =>
@@ -51,7 +51,7 @@ namespace RESTfulAPI.Repositories
         public async Task<List<Alojamento>> PesquisarAsync(string? texto, int? categoriaId,
             int? tipoId, decimal? precoMax, int? estrelas)
         {
-            var consulta = Base().Where(a => a.Ativo && a.Visivel);
+            var consulta = Base().Where(a => a.Ativo && a.Visivel && a.Categoria!.Ativo);
 
             if (!string.IsNullOrWhiteSpace(texto))
             {
@@ -125,6 +125,6 @@ namespace RESTfulAPI.Repositories
         }
 
         public async Task<bool> TemReservasAsync(int id) =>
-            await contexto.Reservas.AnyAsync(r => r.AlojamentoId == id);
+            await contexto.ItensReserva.AnyAsync(i => i.AlojamentoId == id);
     }
 }

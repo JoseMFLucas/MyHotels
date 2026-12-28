@@ -94,6 +94,14 @@ namespace RESTfulAPI.Entities
 
         // ----- Navegação -----
 
-        public ICollection<Reserva> Reservas { get; set; } = new List<Reserva>();
+        public ICollection<ItemReserva> ItensReserva { get; set; } = new List<ItemReserva>();
+
+        /// <summary>
+        /// O hotel é o que está antes do travessão no nome:
+        /// "Hotel Alfa — Suite Panorâmica" pertence ao "Hotel Alfa".
+        /// É assim que se garante que uma reserva é só de um hotel.
+        /// </summary>
+        [NotMapped]
+        public string Hotel => Nome.Split(" — ")[0].Trim();
     }
 }

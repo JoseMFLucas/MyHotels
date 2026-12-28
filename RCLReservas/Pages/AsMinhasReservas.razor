@@ -56,7 +56,7 @@ else
                 <a class="reservas-linha" href="reservas/@r.Id" @key="r.Id">
                     <strong>@r.Referencia</strong>
                     <EtiquetaEstado Estado="r.Estado" />
-                    <span>@r.Quantidade × @r.Alojamento</span>
+                    <span>@r.Hotel <small class="text-muted">(@string.Join(", ", r.Itens.Select(i => $"{i.Quantidade} × {i.NomeCurto}")))</small></span>
                     <span class="text-muted">@Formatos.Dia(r.DataEntrada) a @Formatos.Dia(r.DataSaida)</span>
                     <strong class="text-end">@Formatos.Euros(r.Total)</strong>
                 </a>

@@ -45,6 +45,14 @@ namespace RESTfulAPI.Controllers
 
             var roles = await userManager.GetRolesAsync(utilizador);
 
+            // Uma conta sem perfil (a gestão retirou-o) não entra.
+            if (roles.Count == 0)
+            {
+                return Resposta(Erros.Resultado<LoginRespostaDTO>.Falha(
+                    Erros.CodigosErro.RegraNegocio,
+                    "Esta conta não tem acesso ao MyHotels. Contacte a nossa equipa."));
+            }
+
             // Regra de negócio: um cliente ainda por aprovar não entra.
             if (roles.Contains("Cliente") && !utilizador.EstadoCliente)
             {

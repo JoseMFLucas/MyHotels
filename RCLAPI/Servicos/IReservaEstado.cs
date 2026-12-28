@@ -62,23 +62,7 @@ public record ReservaDetalhe(List<ItemReserva> Itens, List<string> Avisos,
     public string? Problema =>
         CheckIn < DateOnly.FromDateTime(DateTime.Today) ? "O check-in não pode ser no passado."
         : CheckOut <= CheckIn ? "O check-out tem de ser depois do check-in."
-        : Hospedes < Itens.Count ? $"Indica pelo menos {Itens.Count} {(Itens.Count == 1 ? "hóspede" : "hóspedes: um por cada alojamento")}."
+        : Hospedes < 1 ? "Indica pelo menos 1 hóspede."
         : Hospedes > Lotacao ? $"Os alojamentos escolhidos levam no máximo {Lotacao} {(Lotacao == 1 ? "pessoa" : "pessoas")}."
         : null;
-
-    // A API guarda cada alojamento numa reserva própria, com os seus hóspedes: é preciso distribuí-los.
-    // Põe um em cada alojamento e depois enche-os por ordem, até à lotação de cada um.
-    // Ex.: 3 hóspedes em (duplo, suite) → 2 no duplo e 1 na suite.
-    public List<int> DistribuirHospedes()
-    {
-        var porAlojamento = Itens.Select(_ => 1).ToList();
-        var restantes = Hospedes - Itens.Count;
-        for (var i = 0; i < Itens.Count && restantes > 0; i++)
-        {
-            var cabem = Math.Min(restantes, Itens[i].Lotacao - 1);
-            porAlojamento[i] += cabem;
-            restantes -= cabem;
-        }
-        return porAlojamento;
-    }
 }

@@ -9,6 +9,7 @@ namespace RESTfulAPI.Repositories
         public async Task<List<Categoria>> ObterTodasAsync() =>
             await contexto.Categorias
                 .Include(c => c.Alojamentos)
+                .Where(c => c.Ativo)
                 .OrderBy(c => c.Nome)
                 .ToListAsync();
 

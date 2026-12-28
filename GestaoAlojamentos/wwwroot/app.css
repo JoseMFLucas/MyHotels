@@ -169,6 +169,25 @@ h3 { font-size: 1.02rem; }
 
 .validation-message { color: var(--vermelho); font-size: 0.82rem; }
 
+/* Filtros por cima das tabelas e barra de páginas */
+.filtros { display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: flex-end; margin: 1rem 0; }
+.filtros .campo { margin: 0; min-width: 150px; }
+.tabela th button { background: none; border: none; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; padding: 0; cursor: pointer; }
+.paginacao { display: flex; align-items: center; gap: 0.8rem; margin: 0.9rem 0; font-size: 0.88rem; }
+
+/* As grelhas QuickGrid têm muitas colunas: menos folga, e se mesmo assim não couber, desliza só a tabela. */
+.grelha-larga { overflow-x: auto; }
+.grelha-larga .tabela th, .grelha-larga .tabela td { padding: 0.5rem 0.45rem; }
+.grelha-larga .tabela { font-size: 0.84rem; }
+.grelha-larga .tabela th .col-title { padding: 0 !important; }
+.grelha-larga .botao-pequeno { margin: 0.1rem 0; }
+.data { white-space: nowrap; }
+
+/* O Blazor põe o foco no título ao mudar de página (acessibilidade); não precisa do contorno. */
+h1:focus { outline: none; }
+
+.botao:disabled { opacity: 0.45; cursor: default; }
+
 /* Avisos e mensagens */
 .aviso {
     padding: 0.7rem 1rem;

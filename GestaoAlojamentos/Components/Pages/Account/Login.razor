@@ -13,6 +13,11 @@
     <div class="aviso aviso-erro"><p>@_mensagem</p></div>
 }
 
+@if (Registo == "1")
+{
+    <div class="aviso aviso-sucesso"><p>Conta criada. Já pode entrar quando um administrador lhe atribuir o perfil de Funcionário.</p></div>
+}
+
 @* O POST vai para /Account/Login, que é o endpoint mapeado no Program.cs.
    É um formulário normal (method="post"), porque aqui ainda não há
    interatividade estabelecida. *@
@@ -55,6 +60,9 @@
     [SupplyParameterFromQuery(Name = "erro")]
     private string? Erro { get; set; }
 
+    [SupplyParameterFromQuery(Name = "registo")]
+    private string? Registo { get; set; }
+
     private string _returnUrl = "/";
     private string? _mensagem;
 
@@ -65,6 +73,10 @@
         if (Erro == "1")
         {
             _mensagem = "Email ou password incorretos. Verifique os dados e tente de novo.";
+        }
+        else if (Erro == "2")
+        {
+            _mensagem = "Esta conta não tem acesso à gestão. Peça a um administrador o perfil de Funcionário.";
         }
     }
 }

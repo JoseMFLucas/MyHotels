@@ -23,8 +23,8 @@ namespace RESTfulAPI.Repositories
     {
         private IQueryable<Reserva> Base() =>
             contexto.Reservas
-                .Include(r => r.Alojamento)
-                .Include(r => r.Cliente)
+                .Include(r => r.Itens).ThenInclude(i => i.Alojamento)
+                .Include(r => r.Cliente).ThenInclude(c => c!.Morada)
                 .Include(r => r.Recibo);
 
         public async Task<List<Reserva>> ObterTodasAsync() =>

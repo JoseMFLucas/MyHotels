@@ -5,10 +5,10 @@
    no serviço. Fica no layout, por isso aparece em qualquer página. *@
 @if (!string.IsNullOrWhiteSpace(Avisos.Sucesso) || !string.IsNullOrWhiteSpace(Avisos.Erro))
 {
-    <div class="Avisos">
+    <div class="mensagens">
         @if (!string.IsNullOrWhiteSpace(Avisos.Sucesso))
         {
-            <div class="Avisos Avisos-sucesso" role="status">
+            <div class="aviso aviso-sucesso" role="status">
                 <span>@Avisos.Sucesso</span>
                 <button type="button" class="fechar" @onclick="Fechar">×</button>
             </div>
@@ -16,7 +16,7 @@
 
         @if (!string.IsNullOrWhiteSpace(Avisos.Erro))
         {
-            <div class="Avisos Avisos-erro" role="alert">
+            <div class="aviso aviso-erro" role="alert">
                 <span>@Avisos.Erro</span>
                 <button type="button" class="fechar" @onclick="Fechar">×</button>
             </div>

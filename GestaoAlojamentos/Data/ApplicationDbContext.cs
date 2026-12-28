@@ -19,6 +19,7 @@ namespace GestaoAlojamentos.Data
         public DbSet<Alojamento> Alojamentos { get; set; }
         public DbSet<Morada> Moradas { get; set; }
         public DbSet<Reserva> Reservas { get; set; }
+        public DbSet<ItemReserva> ItensReserva { get; set; }
         public DbSet<Recibo> Recibos { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
@@ -94,12 +95,31 @@ namespace GestaoAlojamentos.Data
                 .HasForeignKey(u => u.MoradaId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Alojamento 1 --- N Reservas
-            builder.Entity<Reserva>()
-                .HasOne(r => r.Alojamento)
-                .WithMany(a => a.Reservas)
-                .HasForeignKey(r => r.AlojamentoId)
+            // Reserva 1 --- N Itens --- 1 Alojamento
+            // Apagar um alojamento que já foi reservado é recusado.
+            builder.Entity<ItemReserva>()
+                .HasOne(i => i.Reserva)
+                .WithMany(r => r.Itens)
+                .HasForeignKey(i => i.ReservaId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<ItemReserva>()
+                .HasOne(i => i.Alojamento)
+                .WithMany(a => a.ItensReserva)
+                .HasForeignKey(i => i.AlojamentoId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // O mesmo alojamento só aparece numa linha de cada reserva.
+            builder.Entity<ItemReserva>()
+                .HasIndex(i => new { i.ReservaId, i.AlojamentoId })
+                .IsUnique();
+
+            // As categorias que já existiam na base de dados ficam ativas.
+            // HasSentinel(true): sem isto, o EF trocava um "false" explícito pelo valor por omissão.
+            builder.Entity<Categoria>()
+                .Property(c => c.Ativo)
+                .HasDefaultValue(true)
+                .HasSentinel(true);
 
             // Reserva 1 --- 1 Recibo
             builder.Entity<Recibo>()

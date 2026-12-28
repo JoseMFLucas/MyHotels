@@ -46,18 +46,30 @@ namespace Microsoft.AspNetCore.Routing
            
             grupo.MapPost("/Login", async (
                 SignInManager<ApplicationUser> signInManager,
+                UserManager<ApplicationUser> userManager,
                 [FromForm] string email,
                 [FromForm] string password,
                 [FromForm] bool ? rememberMe,
                 [FromForm] string returnUrl) =>
             {
+                // Só entram Administradores e Funcionários (enunciado, 8.B).
+                // Password certa mas sem um destes perfis: não se cria a sessão.
+                var utilizador = await userManager.FindByEmailAsync(email);
+
+                if (utilizador is not null
+                    && await userManager.CheckPasswordAsync(utilizador, password)
+                    && !await userManager.IsInRoleAsync(utilizador, "Admin")
+                    && !await userManager.IsInRoleAsync(utilizador, "Funcionario"))
+                {
+                    return Results.Redirect("/Account/Login?erro=2");
+                }
 
                 var resultado = await signInManager.PasswordSignInAsync(
         email, password, rememberMe ?? false, lockoutOnFailure: false);
 
                 if (!resultado.Succeeded)
                 {
-                    return Results.Redirect("/Account/Login?returnUrl=" + Uri.EscapeDataString(returnUrl));
+                    return Results.Redirect("/Account/Login?erro=1&returnUrl=" + Uri.EscapeDataString(returnUrl));
 
                 }
 
@@ -69,8 +81,7 @@ namespace Microsoft.AspNetCore.Routing
                 [FromForm] string email,
                 [FromForm] string password,
                 [FromForm] string nomeCompleto,
-                UserManager<ApplicationUser> userManager,
-                SignInManager<ApplicationUser> signInManager) =>
+                UserManager<ApplicationUser> userManager) =>
             {
                 var utilizador = new ApplicationUser
                 {
@@ -86,15 +97,12 @@ namespace Microsoft.AspNetCore.Routing
 
                 if (resultado.Succeeded)
                 {
-                    // O registo nesta aplicação cria um Funcionário: os Clientes
-                    // registam-se na aplicação pública, através da API.
-                    await userManager.AddToRoleAsync(utilizador, "Funcionario");
-                    await signInManager.SignInAsync(utilizador, isPersistent: false);
-                    return Results.LocalRedirect("~/");
-
+                    // A conta nasce SEM perfil: só um Administrador pode atribuir o perfil
+                    // Funcionário (página Funcionários). Por isso também não se inicia sessão.
+                    return Results.Redirect("/Account/Login?registo=1");
                 }
 
-                return Results.Redirect("/Account/Manage/ExternalLogins");
+                return Results.Redirect("/Account/Register?erro=1");
 
             }).DisableAntiforgery();
 

@@ -147,7 +147,13 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// ---------- 8. Criar os roles se ainda não existirem ----------
+// ---------- 8. Verificar a base de dados ----------
+if (!await VerificacaoBaseDados.ExecutarAsync(app))
+{
+    return;
+}
+
+// ---------- 9. Criar os roles se ainda não existirem ----------
 // A base de dados é criada pela Gestão de Alojamentos; aqui só se garante
 // que os roles existem, para o registo de clientes poder atribuir "Cliente".
 using (var scope = app.Services.CreateScope())

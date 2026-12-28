@@ -46,20 +46,23 @@ else if (reserva is not null)
     <div class="reserva-cartoes">
         <section class="reserva-cartao">
             <h2>Estadia</h2>
-            <strong>@reserva.Alojamento</strong>
+            <strong>@reserva.Hotel</strong>
             <p class="reserva-dado"><span>Check-in</span>@Formatos.Dia(reserva.DataEntrada)</p>
             <p class="reserva-dado"><span>Check-out</span>@Formatos.Dia(reserva.DataSaida)</p>
             <p class="reserva-dado"><span>Duração</span>@Formatos.Noites(reserva.Noites)</p>
-            <p class="reserva-dado"><span>Unidades</span>@reserva.Quantidade</p>
             <p class="reserva-dado"><span>Hóspedes</span>@reserva.NumeroHospedes</p>
         </section>
 
         <section class="reserva-cartao">
             <h2>Valores</h2>
-            <p class="reserva-dado"><span>Por noite</span>@Formatos.Euros(reserva.PrecoNoite)</p>
-            @if (reserva.Desconto > 0)
+            @foreach (var item in reserva.Itens)
             {
-                <p class="reserva-dado"><span>Desconto</span>@reserva.Desconto.ToString("0")%</p>
+                <p class="mb-1">
+                    @item.Quantidade × @item.NomeCurto: <strong>@Formatos.Euros(item.Total)</strong>
+                    <small class="text-muted d-block">
+                        @Formatos.Euros(item.PrecoNoite) por noite@(item.Desconto > 0 ? $", com {item.Desconto:0}% de desconto" : "")
+                    </small>
+                </p>
             }
             <p class="reserva-dado"><span>Sem IVA</span>@Formatos.Euros(reserva.Subtotal)</p>
             <p class="reserva-dado"><span>IVA (@reserva.TaxaIVA.ToString("0")%)</span>@Formatos.Euros(reserva.ValorIVA)</p>

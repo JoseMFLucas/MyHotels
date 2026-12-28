@@ -102,54 +102,27 @@ else
             erroCarregar = resultado.Mensagem;
     }
 
-    // A API guarda um alojamento por reserva: se o cliente escolheu dois, fazem-se dois pedidos.
     private async Task ReservarAsync()
     {
         aEnviar = true;
         erro = null;
 
-        var itens = detalhe!.Itens;
-        var hospedes = detalhe.DistribuirHospedes();
-        var ultimaId = 0;
+        // Só ids e quantidades: quem decide os preços é a API.
+        var resultado = await ReservasApi.CriarAsync(new CriarReservaDto(
+            detalhe!.Itens.Select(i => new CriarItemDto(i.Alojamento.Id, i.Quantidade)).ToList(),
+            detalhe.CheckIn.ToDateTime(TimeOnly.MinValue),
+            detalhe.CheckOut.ToDateTime(TimeOnly.MinValue),
+            detalhe.Hospedes, formulario.Observacoes));
 
-        for (var i = 0; i < itens.Count; i++)
+        if (!resultado.Sucesso)
         {
-            // Só ids e quantidades: quem decide os preços é a API.
-            var resultado = await ReservasApi.CriarAsync(new CriarReservaDto(
-                itens[i].Alojamento.Id,
-                detalhe.CheckIn.ToDateTime(TimeOnly.MinValue),
-                detalhe.CheckOut.ToDateTime(TimeOnly.MinValue),
-                itens[i].Quantidade, hospedes[i], formulario.Observacoes));
-
-            if (!resultado.Sucesso)
-            {
-                await PararAsync(i, itens[i], resultado.Mensagem!);
-                return;
-            }
-
-            // Este já está na conta: sai da reserva em preparação, para não se reservar duas vezes.
-            ultimaId = resultado.Dados!.Id;
-            await Reserva.RemoverAsync(itens[i].Alojamento.Id);
+            erro = resultado.Mensagem;
+            aEnviar = false;
+            return;
         }
 
+        // A reserva já está na conta: esvazia a que estava em preparação e mostra a nova.
         await Reserva.LimparAsync();
-
-        // Uma reserva: mostra-a. Várias: mostra a lista.
-        Navegacao.NavigateTo(itens.Count == 1 ? $"reservas/{ultimaId}" : "reservas");
-    }
-
-    // Um pedido falhou a meio: diz o que ficou feito e mostra o que falta.
-    private async Task PararAsync(int feitas, ItemReserva falhou, string motivo)
-    {
-        var restantes = detalhe!.Hospedes - detalhe.DistribuirHospedes().Take(feitas).Sum();
-        await Reserva.DefinirEstadiaAsync(detalhe.CheckIn, detalhe.CheckOut, restantes);
-
-        var resultado = await Reserva.ObterDetalheAsync();
-        if (resultado.Sucesso)
-            detalhe = resultado.Dados;
-
-        erro = $"{falhou.Alojamento.NomeCurto}: {motivo}"
-             + (feitas > 0 ? " Os outros já ficaram reservados: vê em As minhas reservas." : "");
-        aEnviar = false;
+        Navegacao.NavigateTo($"reservas/{resultado.Dados!.Id}");
     }
 }

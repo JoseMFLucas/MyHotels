@@ -11,15 +11,12 @@ namespace RESTfulAPI.Mappers
             Referencia = r.Referencia,
             ClienteId = r.ClienteId,
             Cliente = r.Cliente?.NomeCompleto ?? string.Empty,
-            AlojamentoId = r.AlojamentoId,
-            Alojamento = r.Alojamento?.Nome ?? string.Empty,
+            Hotel = r.Itens.FirstOrDefault()?.Alojamento?.Hotel ?? string.Empty,
+            Itens = r.Itens.Select(ItemParaDTO).ToList(),
             DataEntrada = r.DataEntrada,
             DataSaida = r.DataSaida,
             Noites = r.Noites,
-            Quantidade = r.Quantidade,
             NumeroHospedes = r.NumeroHospedes,
-            PrecoNoite = r.PrecoNoite,
-            Desconto = r.Desconto,
             Subtotal = r.Subtotal,
             TaxaIVA = r.TaxaIVA,
             ValorIVA = r.ValorIVA,
@@ -28,6 +25,16 @@ namespace RESTfulAPI.Mappers
             EstadoTexto = r.Estado.ToString(),
             DataReserva = r.DataReserva,
             Recibo = r.Recibo is null ? null : ReciboMapper.ParaDTO(r.Recibo)
+        };
+
+        private static ItemReservaDTO ItemParaDTO(ItemReserva i) => new()
+        {
+            AlojamentoId = i.AlojamentoId,
+            Alojamento = i.Alojamento?.Nome ?? string.Empty,
+            Quantidade = i.Quantidade,
+            PrecoNoite = i.PrecoNoite,
+            Desconto = i.Desconto,
+            Total = i.Total
         };
     }
 

@@ -12,48 +12,32 @@ namespace GestaoAlojamentos.Services
         // Regras de negócio RN-11 e RN-12.
         private const decimal TaxaIVAPadrao = 6m;
 
-        public void CalculaValores(Reserva reserva, decimal descontoPercentagem, decimal taxaIVA)
+        public void CalculaValores(Reserva reserva)
         {
-            var noites = Math.Max(1, (reserva.DataSaida - reserva.DataEntrada).Days);
-            var bruto = reserva.PrecoNoite * noites * reserva.Quantidade;
-
-            reserva.Desconto = descontoPercentagem;
-            reserva.TaxaIVA = taxaIVA <= 0 ? TaxaIVAPadrao : taxaIVA;
-
-            // RN-12: o desconto incide sobre o valor das noites, antes de IVA.
-            var subtotalSemIva = Math.Round(bruto * (1 - descontoPercentagem / 100m), 2);
-
-            reserva.Subtotal = Math.Round(subtotalSemIva / (1 + reserva.TaxaIVA / 100m), 2);
-            reserva.ValorIVA = Math.Round(subtotalSemIva - reserva.Subtotal, 2);
-            reserva.Total = subtotalSemIva;
-        }
-
-        public async Task<bool> CriaReservaAsync(Reserva reserva, ApplicationUser cliente)
-        {
-            await using var contexto = await fabrica.CreateDbContextAsync();
-
-            var alojamento = await contexto.Alojamentos
-                .FirstOrDefaultAsync(a => a.Id == reserva.AlojamentoId);
-
-            // RN-08: não se reserva o que não está disponível nem o que não tem stock.
-            if (alojamento is null || !alojamento.Ativo || !alojamento.Visivel
-                || !alojamento.DisponivelParaReserva || alojamento.Stock < reserva.Quantidade)
+            // RN-12: o desconto incide sobre o valor das noites de cada alojamento.
+            foreach (var item in reserva.Itens)
             {
-                return false;
+                item.Total = Math.Round(item.PrecoNoite * reserva.Noites * item.Quantidade
+                                        * (1 - item.Desconto / 100m), 2);
             }
 
-            reserva.Referencia = GeraReferencia();
-            reserva.DataReserva = DateTime.Now;
-            reserva.Estado = EstadoReserva.Pendente;
-            reserva.PrecoNoite = alojamento.PrecoNoite;
+            // Os preços já incluem IVA: aqui só se separa o imposto.
+            reserva.TaxaIVA = TaxaIVAPadrao;
+            reserva.Total = reserva.Itens.Sum(i => i.Total);
+            reserva.Subtotal = Math.Round(reserva.Total / (1 + reserva.TaxaIVA / 100m), 2);
+            reserva.ValorIVA = reserva.Total - reserva.Subtotal;
+        }
 
-            contexto.Reservas.Add(reserva);
-
-            // RN-19: o stock baixa quando a reserva é criada.
-            alojamento.Stock -= reserva.Quantidade;
-
-            await contexto.SaveChangesAsync();
-            return true;
+        // RN-19 (inverso): rejeitar ou cancelar devolve o stock de todos os alojamentos da reserva.
+        private static void DevolveStock(Reserva reserva)
+        {
+            foreach (var item in reserva.Itens)
+            {
+                if (item.Alojamento is not null)
+                {
+                    item.Alojamento.Stock += item.Quantidade;
+                }
+            }
         }
 
         public async Task<bool> ConfirmaAsync(int reservaId)
@@ -76,7 +60,7 @@ namespace GestaoAlojamentos.Services
             await using var contexto = await fabrica.CreateDbContextAsync();
 
             var reserva = await contexto.Reservas
-                .Include(r => r.Alojamento)
+                .Include(r => r.Itens).ThenInclude(i => i.Alojamento)
                 .FirstOrDefaultAsync(r => r.Id == reservaId);
 
             // RN-16: só uma reserva por confirmar pode ser rejeitada.
@@ -88,11 +72,7 @@ namespace GestaoAlojamentos.Services
             reserva.Estado = EstadoReserva.Rejeitada;
             reserva.Observacoes = motivo;
 
-            // RN-19 (inverso): rejeitar devolve o stock.
-            if (reserva.Alojamento is not null)
-            {
-                reserva.Alojamento.Stock += reserva.Quantidade;
-            }
+            DevolveStock(reserva);
 
             await contexto.SaveChangesAsync();
             return true;
@@ -103,22 +83,41 @@ namespace GestaoAlojamentos.Services
             await using var contexto = await fabrica.CreateDbContextAsync();
 
             var reserva = await contexto.Reservas
-                .Include(r => r.Alojamento)
+                .Include(r => r.Itens).ThenInclude(i => i.Alojamento)
                 .FirstOrDefaultAsync(r => r.Id == reservaId);
 
-            // RN-17: uma reserva já paga não é cancelada por esta via.
-            if (reserva is null || reserva.Estado == EstadoReserva.Cancelada
-                || reserva.Estado == EstadoReserva.Paga || reserva.Estado == EstadoReserva.Concluida)
+            // RN-17: só se cancela uma reserva pendente ou confirmada. As outras ou já
+            // estão pagas, ou já devolveram o stock (rejeitadas e canceladas).
+            if (reserva is null || (reserva.Estado != EstadoReserva.Pendente
+                && reserva.Estado != EstadoReserva.Confirmada))
             {
                 return false;
             }
 
             reserva.Estado = EstadoReserva.Cancelada;
 
-            if (reserva.Alojamento is not null)
+            DevolveStock(reserva);
+
+            await contexto.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<bool> ConcluiAsync(int reservaId)
+        {
+            await using var contexto = await fabrica.CreateDbContextAsync();
+
+            var reserva = await contexto.Reservas
+                .Include(r => r.Itens).ThenInclude(i => i.Alojamento)
+                .FirstOrDefaultAsync(r => r.Id == reservaId);
+
+            // Só uma estadia paga e que já chegou ao dia de saída.
+            if (reserva is null || !reserva.PodeConcluir)
             {
-                reserva.Alojamento.Stock += reserva.Quantidade;
+                return false;
             }
+
+            reserva.Estado = EstadoReserva.Concluida;
+            DevolveStock(reserva);
 
             await contexto.SaveChangesAsync();
             return true;
@@ -129,8 +128,7 @@ namespace GestaoAlojamentos.Services
             await using var contexto = await fabrica.CreateDbContextAsync();
 
             var reserva = await contexto.Reservas
-                .Include(r => r.Alojamento)
-                .Include(r => r.Cliente)
+                .Include(r => r.Cliente).ThenInclude(c => c!.Morada)
                 .Include(r => r.Recibo)
                 .FirstOrDefaultAsync(r => r.Id == reservaId);
 

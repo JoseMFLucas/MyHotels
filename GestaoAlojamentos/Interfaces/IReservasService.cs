@@ -10,16 +10,15 @@ namespace GestaoAlojamentos.Interfaces
     /// </summary>
     public interface IReservasService
     {
-        /// <summary>Calcula os valores da reserva sem gravar nada.</summary>
-        void CalculaValores(Reserva reserva, decimal descontoPercentagem, decimal taxaIVA);
-
-        /// <summary>Cria a reserva e reduz o stock do alojamento.</summary>
-        public Task<bool> CriaReservaAsync(Reserva reserva, ApplicationUser cliente);
-
+        /// <summary>Calcula o total de cada item e da reserva, sem gravar nada.</summary>
+        void CalculaValores(Reserva reserva);
 
         Task<bool> ConfirmaAsync(int reservaId);
         Task<bool> RejeitaAsync(int reservaId, string? motivo);
         Task<bool> CancelaAsync(int reservaId);
+
+        /// <summary>A estadia acabou: os quartos ficam livres e o stock é reposto.</summary>
+        Task<bool> ConcluiAsync(int reservaId);
 
         /// <summary>Pagamento simulado: marca pago e emite o recibo.</summary>
         Task<Recibo?> PagaAsync(int reservaId, MetodoPagamento metodo, string referencia);

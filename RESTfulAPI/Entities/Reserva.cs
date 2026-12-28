@@ -16,8 +16,8 @@ namespace RESTfulAPI.Entities
 
     /// <summary>
     /// Reserva efetuada na aplicação MyHotels.
-    /// Uma reserva pertence a um só alojamento e a um só hotel (o alojamento
-    /// já pertence a uma categoria/hotel), conforme o ponto 7 do enunciado.
+    /// Uma reserva tem um ou mais alojamentos (os Itens), com as quantidades,
+    /// mas todos do mesmo hotel, conforme o ponto 7 do enunciado.
     /// </summary>
     public class Reserva
     {
@@ -35,11 +35,8 @@ namespace RESTfulAPI.Entities
         public string ClienteId { get; set; } = string.Empty;
         public ApplicationUser? Cliente { get; set; }
 
-        [Required(ErrorMessage = "Escolha um alojamento.")]
-        [Range(1, int.MaxValue, ErrorMessage = "Escolha um alojamento.")]
-        [Display(Name = "Alojamento")]
-        public int AlojamentoId { get; set; }
-        public Alojamento? Alojamento { get; set; }
+        /// <summary>Os alojamentos reservados (relação 1-para-N).</summary>
+        public ICollection<ItemReserva> Itens { get; set; } = new List<ItemReserva>();
 
         [Required(ErrorMessage = "A data de entrada é obrigatória.")]
         [DataType(DataType.Date)]
@@ -51,25 +48,11 @@ namespace RESTfulAPI.Entities
         [Display(Name = "Check-out")]
         public DateTime DataSaida { get; set; } = DateTime.Today.AddDays(2);
 
-        [Range(1, 20, ErrorMessage = "O número de unidades tem de estar entre 1 e 20.")]
-        [Display(Name = "Unidades")]
-        public int Quantidade { get; set; } = 1;
-
-        [Range(1, 20, ErrorMessage = "O número de hóspedes tem de estar entre 1 e 20.")]
+        [Range(1, 200, ErrorMessage = "O número de hóspedes tem de estar entre 1 e 200.")]
         [Display(Name = "Hóspedes")]
         public int NumeroHospedes { get; set; } = 2;
 
-        /// <summary>Preço por noite no momento da reserva (snapshot do preço).</summary>
-        [Column(TypeName = "decimal(18,2)")]
-        [Display(Name = "Preço / noite (€)")]
-        public decimal PrecoNoite { get; set; }
-
-        /// <summary>Desconto aplicado pelo modo de disponibilização (snapshot, em %).</summary>
-        [Column(TypeName = "decimal(5,2)")]
-        [Display(Name = "Desconto (%)")]
-        public decimal Desconto { get; set; }
-
-        /// <summary>Subtotal = (preço/noite × noites × unidades) já com desconto.</summary>
+        /// <summary>Soma dos itens, já com desconto e sem IVA.</summary>
         [Column(TypeName = "decimal(18,2)")]
         [Display(Name = "Subtotal (€)")]
         public decimal Subtotal { get; set; }
@@ -103,5 +86,9 @@ namespace RESTfulAPI.Entities
         /// <summary>Número de noites da reserva (propriedade calculada, não vai à BD).</summary>
         [NotMapped]
         public int Noites => Math.Max(1, (DataSaida - DataEntrada).Days);
+
+        /// <summary>Paga e com o dia de saída já chegado: pode ser dada por concluída.</summary>
+        [NotMapped]
+        public bool PodeConcluir => Estado == EstadoReserva.Paga && DataSaida.Date <= DateTime.Today;
     }
 }
