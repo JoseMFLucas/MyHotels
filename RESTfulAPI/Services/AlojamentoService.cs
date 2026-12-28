@@ -58,7 +58,9 @@ namespace RESTfulAPI.Services
         {
             var alojamento = await repositorio.ObterPorIdAsync(id);
 
-            if (alojamento is null)
+            // Os desativados também não se veem escrevendo o endereço à mão.
+            if (alojamento is null || !alojamento.Ativo || !alojamento.Visivel
+                || alojamento.Categoria is { Ativo: false })
             {
                 return Resultado<AlojamentoDTO>.Falha(CodigosErro.NaoEncontrado,
                     $"Não existe nenhum alojamento com o id {id}.");

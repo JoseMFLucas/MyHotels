@@ -5,59 +5,79 @@
 @inject IMensagensService Mensagens
 @inject NavigationManager Navigation
 
-<PageTitle>Novo modo — MyHotels</PageTitle>
+<PageTitle>Editar modo — MyHotels</PageTitle>
 
 <h1>Editar modo de disponibilização</h1>
 
-<EditForm Model="_modelo" OnValidSubmit="GravaAsync" FormName="editar-modo">
-    <DataAnnotationsValidator />
-    <ValidationSummary class="aviso aviso-erro" />
+@if (_modelo is null)
+{
+    <div class="aviso aviso-info"><p>A carregar...</p></div>
+}
+else
+{
+    <EditForm Model="_modelo" OnValidSubmit="GravaAsync" FormName="editar-modo">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="aviso aviso-erro" />
 
-    <div class="campo">
-        <label for="nome">Nome *</label>
-        <InputText id="nome" @bind-Value="_modelo.Nome" class="entrada" />
-        <ValidationMessage For="() => _modelo.Nome" />
-    </div>
+        <div class="campo">
+            <label for="nome">Nome *</label>
+            <InputText id="nome" @bind-Value="_modelo.Nome" class="entrada" />
+            <ValidationMessage For="() => _modelo.Nome" />
+        </div>
 
-    <div class="campo">
-        <label for="descricao">Descrição</label>
-        <InputTextArea id="descricao" @bind-Value="_modelo.Descricao" class="entrada" rows="3" />
-    </div>
+        <div class="campo">
+            <label for="descricao">Descrição</label>
+            <InputTextArea id="descricao" @bind-Value="_modelo.Descricao" class="entrada" rows="3" />
+        </div>
 
-    <div class="campo">
-        <label for="desconto">Desconto (%) *</label>
-        <InputNumber id="desconto" @bind-Value="_modelo.Desconto" class="entrada" />
-        <ValidationMessage For="() => _modelo.Desconto" />
-    </div>
+        <div class="campo">
+            <label for="desconto">Desconto (%) *</label>
+            <InputNumber id="desconto" @bind-Value="_modelo.Desconto" class="entrada" />
+            <ValidationMessage For="() => _modelo.Desconto" />
+        </div>
 
-    <div class="campo campo-caixa">
-        <InputCheckbox id="cancelamento" @bind-Value="_modelo.CancelamentoGratuito" />
-        <label for="cancelamento">Cancelamento gratuito</label>
-    </div>
+        <div class="campo campo-caixa">
+            <InputCheckbox id="cancelamento" @bind-Value="_modelo.CancelamentoGratuito" />
+            <label for="cancelamento">Cancelamento gratuito</label>
+        </div>
 
-    <div class="barra-acoes">
-        <button type="submit" class="botao botao-cheio">Gravar</button>
-        <a href="modos" class="botao botao-claro">Cancelar</a>
-    </div>
-</EditForm>
+        <div class="barra-acoes">
+            <button type="submit" class="botao botao-cheio">Gravar</button>
+            <a href="modos" class="botao botao-claro">Cancelar</a>
+        </div>
+    </EditForm>
+}
 
 @code {
-    private readonly ModoDisponibilizacao _modelo = new();
+    [Parameter] public int Id { get; set; }
+
+    private ModoDisponibilizacao? _modelo;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        _modelo = await contexto.ModosDisponibilizacao.FirstOrDefaultAsync(x => x.Id == Id);
+    }
 
     private async Task GravaAsync()
     {
-        await using var contexto = await Fabrica.CreateDbContextAsync();
-
-        if (await contexto.ModosDisponibilizacao.AnyAsync(m => m.Nome == _modelo.Nome))
+        if (_modelo is null)
         {
-            Mensagens.MostraErro($"Já existe um modo chamado «{_modelo.Nome}».");
             return;
         }
 
-        contexto.ModosDisponibilizacao.Add(_modelo);
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        if (await contexto.ModosDisponibilizacao.AnyAsync(x => x.Nome == _modelo.Nome && x.Id != _modelo.Id))
+        {
+            Mensagens.MostraErro($"Já existe outro modo chamado «{_modelo.Nome}».");
+            return;
+        }
+
+        contexto.ModosDisponibilizacao.Update(_modelo);
         await contexto.SaveChangesAsync();
 
-        Mensagens.MostraSucesso($"Modo «{_modelo.Nome}» criado.");
+        Mensagens.MostraSucesso($"Modo «{_modelo.Nome}» atualizado.");
         Navigation.NavigateTo("modos");
     }
 }
