@@ -1,0 +1,161 @@
+@page "/reservas"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+@inject IReservasService Reservas
+
+<PageTitle>Reservas — MyHotels</PageTitle>
+
+<h1>Reservas</h1>
+<p class="subtitulo">
+    É aqui que a equipa trata as reservas feitas pelos clientes na aplicação
+    MyHotels: confirmar, rejeitar, registar o pagamento e expedir o recibo.
+</p>
+
+<table class="tabela">
+    <thead>
+        <tr>
+            <th>Referência</th>
+            <th>Cliente</th>
+            <th>Alojamento</th>
+            <th>Datas</th>
+            <th class="col-num">Noites</th>
+            <th class="col-num">Total</th>
+            <th>Estado</th>
+            <th class="col-acoes">Ações</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var r in _reservas)
+        {
+            <tr>
+                <td><strong>@r.Referencia</strong></td>
+                <td>@r.Cliente?.NomeCompleto</td>
+                <td>@r.Alojamento?.Nome</td>
+                <td>@r.DataEntrada.ToString("dd/MM/yyyy") → @r.DataSaida.ToString("dd/MM/yyyy")</td>
+                <td class="col-num">@r.Noites</td>
+                <td class="col-num">@r.Total.ToString("N2") €</td>
+                <td><span class="etiqueta">@r.Estado</span></td>
+                <td class="col-acoes">
+                    @if (r.Estado == EstadoReserva.Pendente)
+                    {
+                        <button type="button" class="botao botao-cheio botao-pequeno"
+                                @onclick="() => ConfirmaAsync(r)">Confirmar</button>
+                        <button type="button" class="botao botao-perigo botao-pequeno"
+                                @onclick="() => RejeitaAsync(r)">Rejeitar</button>
+                    }
+                    @if (r.Estado == EstadoReserva.Confirmada)
+                    {
+                        <button type="button" class="botao botao-cheio botao-pequeno"
+                                @onclick="() => PagaAsync(r)">Registar pagamento</button>
+                    }
+                    @if (r.Recibo is not null && !r.Recibo.Expedido)
+                    {
+                        <button type="button" class="botao botao-claro botao-pequeno"
+                                @onclick="() => ExpedirAsync(r)">Expedir recibo</button>
+                    }
+                    @if (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada)
+                    {
+                        <button type="button" class="botao botao-claro botao-pequeno"
+                                @onclick="() => CancelaAsync(r)">Cancelar</button>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (_reservas.Count == 0)
+{
+    <div class="aviso aviso-info">
+        <p>Ainda não há reservas. Elas aparecem aqui quando um cliente as fizer na aplicação MyHotels.</p>
+    </div>
+}
+
+@code {
+    private List<Reserva> _reservas = new();
+
+    protected override async Task OnInitializedAsync() => await CarregaAsync();
+
+    private async Task CarregaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        _reservas = await contexto.Reservas
+            .Include(r => r.Cliente)
+            .Include(r => r.Alojamento)
+            .Include(r => r.Recibo)
+            .OrderByDescending(r => r.DataReserva)
+            .ToListAsync();
+    }
+
+    private async Task ConfirmaAsync(Reserva reserva)
+    {
+        if (await Reservas.ConfirmaAsync(reserva.Id))
+        {
+            Mensagens.MostraSucesso($"Reserva {reserva.Referencia} confirmada.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível confirmar esta reserva.");
+        }
+
+        await CarregaAsync();
+    }
+
+    private async Task RejeitaAsync(Reserva reserva)
+    {
+        if (await Reservas.RejeitaAsync(reserva.Id, "Rejeitada pela equipa."))
+        {
+            Mensagens.MostraSucesso($"Reserva {reserva.Referencia} rejeitada. O stock foi reposto.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível rejeitar esta reserva.");
+        }
+
+        await CarregaAsync();
+    }
+
+    private async Task PagaAsync(Reserva reserva)
+    {
+        // Pagamento simulado: regista o método e emite o recibo.
+        var recibo = await Reservas.PagaAsync(reserva.Id, MetodoPagamento.CartaoCredito,
+            $"SIM-{DateTime.Now:HHmmss}");
+
+        if (recibo is not null)
+        {
+            Mensagens.MostraSucesso($"Pagamento registado. Recibo {recibo.NumeroRecibo} emitido.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível registar o pagamento.");
+        }
+
+        await CarregaAsync();
+    }
+
+    private async Task ExpedirAsync(Reserva reserva)
+    {
+        if (reserva.Recibo is not null && await Reservas.ExpedirDocumentoAsync(reserva.Recibo.Id))
+        {
+            Mensagens.MostraSucesso($"Recibo {reserva.Recibo.NumeroRecibo} expedido ao cliente.");
+        }
+
+        await CarregaAsync();
+    }
+
+    private async Task CancelaAsync(Reserva reserva)
+    {
+        if (await Reservas.CancelaAsync(reserva.Id))
+        {
+            Mensagens.MostraSucesso($"Reserva {reserva.Referencia} cancelada. O stock foi reposto.");
+        }
+        else
+        {
+            Mensagens.MostraErro("Não foi possível cancelar esta reserva.");
+        }
+
+        await CarregaAsync();
+    }
+}

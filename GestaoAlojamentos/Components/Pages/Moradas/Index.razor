@@ -1,0 +1,108 @@
+@page "/moradas"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+
+<PageTitle>Moradas — MyHotels</PageTitle>
+
+<h1>Moradas</h1>
+<p class="subtitulo">
+    Moradas dos alojamentos (relação 1-para-1) e moradas de faturação dos clientes.
+</p>
+
+<div class="barra-acoes">
+    <a href="moradas/criar" class="botao botao-cheio">Nova morada</a>
+</div>
+
+<table class="tabela">
+    <thead>
+        <tr>
+            <th>Endereço</th>
+            <th>Localidade</th>
+            <th>País</th>
+            <th>Usada por</th>
+            <th class="col-acoes">Ações</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var m in _moradas)
+        {
+            <tr>
+                <td>@m.Rua, @m.Numero @(string.IsNullOrWhiteSpace(m.Andar) ? "" : $"— {m.Andar}")</td>
+                <td>@m.CodigoPostal @m.Localidade</td>
+                <td>@m.Pais</td>
+                <td>
+                    @if (m.Alojamento is not null)
+                    {
+                        <span>Alojamento: @m.Alojamento.Nome</span>
+                    }
+                    else
+                    {
+                        <span class="etiqueta">Livre</span>
+                    }
+                </td>
+                <td class="col-acoes">
+                    <button type="button" class="botao botao-perigo botao-pequeno"
+                            @onclick="() => PedeApagar(m)">Apagar</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<Confirmacao Visivel="_confirmar"
+             Titulo="Apagar morada"
+             Mensagem="Apagar esta morada? A operação é recusada se estiver a ser usada."
+             OnConfirma="ApagaAsync"
+             OnCancela="() => _confirmar = false" />
+
+@code {
+    private List<Morada> _moradas = new();
+    private Morada? _aApagar;
+    private bool _confirmar;
+
+    protected override async Task OnInitializedAsync() => await CarregaAsync();
+
+    private async Task CarregaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        _moradas = await contexto.Moradas
+            .Include(m => m.Alojamento)
+            .OrderBy(m => m.Localidade)
+            .ToListAsync();
+    }
+
+    private void PedeApagar(Morada morada)
+    {
+        _aApagar = morada;
+        _confirmar = true;
+    }
+
+    private async Task ApagaAsync()
+    {
+        _confirmar = false;
+
+        if (_aApagar is null)
+        {
+            return;
+        }
+
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        if (await contexto.Alojamentos.AnyAsync(a => a.MoradaId == _aApagar.Id)
+            || await contexto.Users.AnyAsync(u => u.MoradaId == _aApagar.Id))
+        {
+            Mensagens.MostraErro("Esta morada está a ser usada por um alojamento ou por um cliente.");
+            _aApagar = null;
+            return;
+        }
+
+        contexto.Moradas.Remove(_aApagar);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso("Morada apagada.");
+        _aApagar = null;
+        await CarregaAsync();
+    }
+}

@@ -1,0 +1,115 @@
+@page "/categorias"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+
+<PageTitle>Categorias — MyHotels</PageTitle>
+
+<h1>Categorias</h1>
+<p class="subtitulo">As categorias organizam os alojamentos (Hotel, Aparthotel, Pousada...).</p>
+
+<div class="barra-acoes">
+    <a href="categorias/criar" class="botao botao-cheio">Nova categoria</a>
+</div>
+
+@if (_categorias.Count == 0)
+{
+    <div class="aviso aviso-info"><p>Ainda não há categorias. Crie a primeira.</p></div>
+}
+else
+{
+    <table class="tabela">
+        <thead>
+            <tr>
+                <th>Nome</th>
+                <th>Descrição</th>
+                <th class="col-num">Alojamentos</th>
+                <th class="col-acoes">Ações</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in _categorias)
+            {
+                <tr>
+                    <td><strong>@c.Nome</strong></td>
+                    <td>@c.Descricao</td>
+                    <td class="col-num">@c.TotalAlojamentos</td>
+                    <td class="col-acoes">
+                        <a href="categorias/editar/@c.Id" class="botao botao-claro botao-pequeno">Editar</a>
+                        <button type="button" class="botao botao-perigo botao-pequeno"
+                                @onclick="() => PedeApagar(c)">Apagar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<Confirmacao Visivel="_confirmar"
+             Titulo="Apagar categoria"
+             Mensagem="@($"Apagar a categoria «{_aApagar?.Nome}»?")"
+             OnConfirma="ApagaAsync"
+             OnCancela="() => _confirmar = false" />
+
+@code {
+    private List<CategoriaResumo> _categorias = new();
+    private CategoriaResumo? _aApagar;
+    private bool _confirmar;
+
+    private record CategoriaResumo(int Id, string Nome, string? Descricao, int TotalAlojamentos);
+
+    protected override async Task OnInitializedAsync() => await CarregaAsync();
+
+    private async Task CarregaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        _categorias = await contexto.Categorias
+            .Include(c => c.Alojamentos)
+            .OrderBy(c => c.Nome)
+            .Select(c => new CategoriaResumo(c.Id, c.Nome, c.Descricao, c.Alojamentos.Count))
+            .ToListAsync();
+    }
+
+    private void PedeApagar(CategoriaResumo categoria)
+    {
+        _aApagar = categoria;
+        _confirmar = true;
+    }
+
+    private async Task ApagaAsync()
+    {
+        _confirmar = false;
+
+        if (_aApagar is null)
+        {
+            return;
+        }
+
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        var categoria = await contexto.Categorias
+            .Include(c => c.Alojamentos)
+            .FirstOrDefaultAsync(c => c.Id == _aApagar.Id);
+
+        if (categoria is null)
+        {
+            return;
+        }
+
+        // Regra de negócio: uma categoria com alojamentos não pode ser apagada.
+        if (categoria.Alojamentos.Count > 0)
+        {
+            Mensagens.MostraErro($"A categoria «{categoria.Nome}» tem {categoria.Alojamentos.Count} " +
+                                 "alojamentos associados. Mude-os de categoria antes de a apagar.");
+            _aApagar = null;
+            return;
+        }
+
+        contexto.Categorias.Remove(categoria);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso($"Categoria «{categoria.Nome}» apagada.");
+        _aApagar = null;
+        await CarregaAsync();
+    }
+}

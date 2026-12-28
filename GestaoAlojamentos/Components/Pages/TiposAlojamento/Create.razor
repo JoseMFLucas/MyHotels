@@ -1,0 +1,64 @@
+@page "/tipos/criar"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+@inject NavigationManager Navigation
+
+<PageTitle>Novo tipo de alojamento — MyHotels</PageTitle>
+
+<h1>Novo tipo de alojamento</h1>
+
+<EditForm Model="_modelo" OnValidSubmit="GravaAsync" FormName="criar-tipo">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="aviso aviso-erro" />
+
+    <div class="campo">
+        <label for="nome">Nome *</label>
+        <InputText id="nome" @bind-Value="_modelo.Nome" class="entrada" />
+        <ValidationMessage For="() => _modelo.Nome" />
+    </div>
+
+    <div class="campo">
+        <label for="descricao">Descrição</label>
+        <InputTextArea id="descricao" @bind-Value="_modelo.Descricao" class="entrada" rows="3" />
+    </div>
+
+    <div class="campo">
+        <label for="capacidade">Capacidade (pessoas) *</label>
+        <InputNumber id="capacidade" @bind-Value="_modelo.Capacidade" class="entrada" />
+        <ValidationMessage For="() => _modelo.Capacidade" />
+    </div>
+
+    <div class="campo">
+        <label for="estrelas">Estrelas *</label>
+        <InputNumber id="estrelas" @bind-Value="_modelo.Estrelas" class="entrada" />
+        <ValidationMessage For="() => _modelo.Estrelas" />
+    </div>
+
+    <div class="barra-acoes">
+        <button type="submit" class="botao botao-cheio">Gravar</button>
+        <a href="tipos" class="botao botao-claro">Cancelar</a>
+    </div>
+</EditForm>
+
+@code {
+    private readonly TipoAlojamento _modelo = new();
+
+    private async Task GravaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        if (await contexto.TiposAlojamento.AnyAsync(t => t.Nome == _modelo.Nome))
+        {
+            Mensagens.MostraErro($"Já existe um tipo chamado «{_modelo.Nome}».");
+            return;
+        }
+
+        contexto.TiposAlojamento.Add(_modelo);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso($"Tipo «{_modelo.Nome}» criado.");
+        Navigation.NavigateTo("tipos");
+    }
+}

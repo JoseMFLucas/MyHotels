@@ -1,0 +1,67 @@
+@page "/moradas/criar"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+@inject NavigationManager Navigation
+
+<PageTitle>Nova morada — MyHotels</PageTitle>
+
+<h1>Nova morada</h1>
+
+<EditForm Model="_modelo" OnValidSubmit="GravaAsync" FormName="criar-morada">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="aviso aviso-erro" />
+
+    <div class="grelha-campos">
+        <div class="campo">
+            <label for="rua">Rua *</label>
+            <InputText id="rua" @bind-Value="_modelo.Rua" class="entrada" />
+            <ValidationMessage For="() => _modelo.Rua" />
+        </div>
+        <div class="campo">
+            <label for="numero">Número *</label>
+            <InputText id="numero" @bind-Value="_modelo.Numero" class="entrada" />
+            <ValidationMessage For="() => _modelo.Numero" />
+        </div>
+        <div class="campo">
+            <label for="andar">Andar / Fração</label>
+            <InputText id="andar" @bind-Value="_modelo.Andar" class="entrada" />
+        </div>
+        <div class="campo">
+            <label for="cp">Código Postal *</label>
+            <InputText id="cp" @bind-Value="_modelo.CodigoPostal" class="entrada" />
+            <ValidationMessage For="() => _modelo.CodigoPostal" />
+        </div>
+        <div class="campo">
+            <label for="localidade">Localidade *</label>
+            <InputText id="localidade" @bind-Value="_modelo.Localidade" class="entrada" />
+            <ValidationMessage For="() => _modelo.Localidade" />
+        </div>
+        <div class="campo">
+            <label for="pais">País *</label>
+            <InputText id="pais" @bind-Value="_modelo.Pais" class="entrada" />
+            <ValidationMessage For="() => _modelo.Pais" />
+        </div>
+    </div>
+
+    <div class="barra-acoes">
+        <button type="submit" class="botao botao-cheio">Gravar</button>
+        <a href="moradas" class="botao botao-claro">Cancelar</a>
+    </div>
+</EditForm>
+
+@code {
+    private readonly Morada _modelo = new();
+
+    private async Task GravaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        contexto.Moradas.Add(_modelo);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso("Morada criada.");
+        Navigation.NavigateTo("moradas");
+    }
+}

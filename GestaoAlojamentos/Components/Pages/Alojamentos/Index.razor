@@ -1,0 +1,137 @@
+@page "/alojamentos"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+
+<PageTitle>Alojamentos — MyHotels</PageTitle>
+
+<h1>Alojamentos</h1>
+<p class="subtitulo">Quartos e apartamentos desta cadeia, com preço, stock e disponibilidade.</p>
+
+<div class="barra-acoes">
+    <a href="alojamentos/criar" class="botao botao-cheio">Novo alojamento</a>
+</div>
+
+<table class="tabela">
+    <thead>
+        <tr>
+            <th>Nome</th>
+            <th>Categoria</th>
+            <th>Tipo</th>
+            <th>Modo</th>
+            <th class="col-num">Preço/noite</th>
+            <th class="col-num">Stock</th>
+            <th>Estado</th>
+            <th class="col-acoes">Ações</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var a in _alojamentos)
+        {
+            <tr>
+                <td><strong>@a.Nome</strong></td>
+                <td>@a.Categoria?.Nome</td>
+                <td>@a.TipoAlojamento?.Nome</td>
+                <td>@a.ModoDisponibilizacao?.Nome</td>
+                <td class="col-num">@a.PrecoNoite.ToString("N2") €</td>
+                <td class="col-num">@a.Stock</td>
+                <td>
+                    @if (!a.Ativo || !a.Visivel)
+                    {
+                        <span class="etiqueta etiqueta-apagada">Inativo</span>
+                    }
+                    else if (a.EmDestaque)
+                    {
+                        <span class="etiqueta etiqueta-destaque">Destaque</span>
+                    }
+                    else
+                    {
+                        <span class="etiqueta etiqueta-ativa">Ativo</span>
+                    }
+                </td>
+                <td class="col-acoes">
+                    <a href="alojamentos/editar/@a.Id" class="botao botao-claro botao-pequeno">Editar</a>
+                    <button type="button" class="botao botao-claro botao-pequeno"
+                            @onclick="() => AlternaAsync(a)">@(a.Ativo ? "Desativar" : "Ativar")</button>
+                    <button type="button" class="botao botao-perigo botao-pequeno"
+                            @onclick="() => PedeApagar(a)">Apagar</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<Confirmacao Visivel="_confirmar"
+             Titulo="Apagar alojamento"
+             Mensagem="@($"Apagar «{_aApagar?.Nome}»? Se já tiver reservas, a operação é recusada.")"
+             OnConfirma="ApagaAsync"
+             OnCancela="() => _confirmar = false" />
+
+@code {
+    private List<Alojamento> _alojamentos = new();
+    private Alojamento? _aApagar;
+    private bool _confirmar;
+
+    protected override async Task OnInitializedAsync() => await CarregaAsync();
+
+    private async Task CarregaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        _alojamentos = await contexto.Alojamentos
+            .Include(a => a.Categoria)
+            .Include(a => a.TipoAlojamento)
+            .Include(a => a.ModoDisponibilizacao)
+            .OrderBy(a => a.Nome)
+            .ToListAsync();
+    }
+
+    private async Task AlternaAsync(Alojamento alojamento)
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        var registo = await contexto.Alojamentos.FirstAsync(a => a.Id == alojamento.Id);
+
+        registo.Ativo = !registo.Ativo;
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso(registo.Ativo
+            ? $"«{registo.Nome}» ativado."
+            : $"«{registo.Nome}» desativado.");
+
+        await CarregaAsync();
+    }
+
+    private void PedeApagar(Alojamento alojamento)
+    {
+        _aApagar = alojamento;
+        _confirmar = true;
+    }
+
+    private async Task ApagaAsync()
+    {
+        _confirmar = false;
+
+        if (_aApagar is null)
+        {
+            return;
+        }
+
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        // Regra de negócio: um alojamento com reservas não é apagado, desativa-se.
+        if (await contexto.Reservas.AnyAsync(r => r.AlojamentoId == _aApagar.Id))
+        {
+            Mensagens.MostraErro($"«{_aApagar.Nome}» já tem reservas. Desative-o em vez de o apagar.");
+            _aApagar = null;
+            return;
+        }
+
+        var registo = await contexto.Alojamentos.FirstAsync(a => a.Id == _aApagar.Id);
+        contexto.Alojamentos.Remove(registo);
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso($"«{registo.Nome}» apagado.");
+        _aApagar = null;
+        await CarregaAsync();
+    }
+}

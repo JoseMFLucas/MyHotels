@@ -6,7 +6,7 @@ public static class AppConfig
     // true  = a app funciona sozinha, com dados inventados (Servicos/Falsos). Não precisa da API.
     // false = as mesmas páginas passam a pedir tudo à API. É a única linha a mudar para ligar as duas partes.
     // (static readonly e não const: assim o compilador não avisa "código inalcançável" no RegistoServicos.)
-    public static readonly bool UsarDadosFalsos = true;
+    public static readonly bool UsarDadosFalsos = false;
 
     // false = localhost (Web e Windows). true = Dev Tunnel (também Android).
     public const bool UsarTunel = false;

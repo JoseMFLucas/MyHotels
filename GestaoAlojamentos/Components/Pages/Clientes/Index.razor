@@ -1,0 +1,83 @@
+@page "/clientes"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+@inject IMensagensService Mensagens
+
+<PageTitle>Clientes — MyHotels</PageTitle>
+
+<h1>Clientes</h1>
+<p class="subtitulo">
+    Quem se regista na aplicação MyHotels fica <strong>Pendente</strong> até ser
+    aprovado aqui. Um cliente pendente não consegue efetivar reservas.
+</p>
+
+<table class="tabela">
+    <thead>
+        <tr>
+            <th>Nome</th>
+            <th>Email</th>
+            <th>NIF</th>
+            <th>Telemóvel</th>
+            <th>Morada de faturação</th>
+            <th>Estado</th>
+            <th class="col-acoes">Ações</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var c in _clientes)
+        {
+            <tr>
+                <td><strong>@c.NomeCompleto</strong></td>
+                <td>@c.Email</td>
+                <td>@c.NIF</td>
+                <td>@c.Telemovel</td>
+                <td>@(c.Morada?.EnderecoCompleto ?? "—")</td>
+                <td>
+                    <span class="etiqueta @(c.EstadoCliente ? "etiqueta-ativa" : "etiqueta-pendente")">
+                        @c.EstadoClienteTexto
+                    </span>
+                </td>
+                <td class="col-acoes">
+                    <button type="button" class="botao botao-cheio botao-pequeno"
+                            @onclick="() => AlternaAsync(c)">
+                        @(c.EstadoCliente ? "Suspender" : "Aprovar")
+                    </button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<ApplicationUser> _clientes = new();
+
+    protected override async Task OnInitializedAsync() => await CarregaAsync();
+
+    private async Task CarregaAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        // Só os utilizadores com registo de cliente (têm NIF preenchido);
+        // os Admin e Funcionário não têm estes dados.
+        _clientes = await contexto.Users
+            .Include(u => u.Morada)
+            .Where(u => u.NIF != null)
+            .OrderBy(u => u.NomeCompleto)
+            .ToListAsync();
+    }
+
+    private async Task AlternaAsync(ApplicationUser cliente)
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+        var registo = await contexto.Users.FirstAsync(u => u.Id == cliente.Id);
+
+        registo.EstadoCliente = !registo.EstadoCliente;
+        await contexto.SaveChangesAsync();
+
+        Mensagens.MostraSucesso(registo.EstadoCliente
+            ? $"Cliente «{registo.NomeCompleto}» aprovado."
+            : $"Cliente «{registo.NomeCompleto}» suspenso.");
+
+        await CarregaAsync();
+    }
+}

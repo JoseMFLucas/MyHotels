@@ -1,0 +1,64 @@
+@page "/recibos"
+@attribute [Authorize(Roles = "Admin,Funcionario")]
+@inject IDbContextFactory<ApplicationDbContext> Fabrica
+
+<PageTitle>Recibos — MyHotels</PageTitle>
+
+<h1>Recibos</h1>
+<p class="subtitulo">
+    Documentos emitidos para as reservas pagas. Os valores ficam congelados
+    no recibo: se o preço do alojamento mudar, o documento não muda.
+</p>
+
+<table class="tabela">
+    <thead>
+        <tr>
+            <th>Número</th>
+            <th>Reserva</th>
+            <th>Cliente</th>
+            <th>Emitido</th>
+            <th class="col-num">Subtotal</th>
+            <th class="col-num">IVA</th>
+            <th class="col-num">Total</th>
+            <th>Pagamento</th>
+            <th>Expedido</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var r in _recibos)
+        {
+            <tr>
+                <td><strong>@r.NumeroRecibo</strong></td>
+                <td>@r.Reserva?.Referencia</td>
+                <td>@r.NomeCliente</td>
+                <td>@r.DataEmissao.ToString("dd/MM/yyyy HH:mm")</td>
+                <td class="col-num">@r.Subtotal.ToString("N2") €</td>
+                <td class="col-num">@r.ValorIVA.ToString("N2") € (@r.TaxaIVA.ToString("0.##") %)</td>
+                <td class="col-num"><strong>@r.Total.ToString("N2") €</strong></td>
+                <td>@r.MetodoPagamento</td>
+                <td>@(r.Expedido ? "Sim" : "Não")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (_recibos.Count == 0)
+{
+    <div class="aviso aviso-info">
+        <p>Ainda não há recibos. Um recibo é emitido quando uma reserva confirmada é paga.</p>
+    </div>
+}
+
+@code {
+    private List<Recibo> _recibos = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var contexto = await Fabrica.CreateDbContextAsync();
+
+        _recibos = await contexto.Recibos
+            .Include(r => r.Reserva)
+            .OrderByDescending(r => r.DataEmissao)
+            .ToListAsync();
+    }
+}
